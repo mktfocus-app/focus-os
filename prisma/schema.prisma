@@ -306,6 +306,7 @@ model Brand {
   kbEntries KbEntry[]
   projects  Project[]
   tasks     Task[]
+  socialAccounts SocialAccount[]
 
   @@unique([clientId, slug])
   @@map("brands")
@@ -668,11 +669,25 @@ model SocialAccount {
   clientId String @db.Uuid
   client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
   brandId  String? @db.Uuid
+  brand    Brand?  @relation(fields: [brandId], references: [id], onDelete: SetNull)
   platform String
-  handle   String
-  externalId String?
+  handle   String        // usuario sin @ (se compara en minúsculas)
+  externalId String?     // id en la red (cuando exista la conexión por API)
+  // Fase 3B: registro de cuentas. Un cliente puede tener una o muchas.
+  url        String?
+  label      String?     // p. ej. "Sucursal Saltillo", "Cuenta principal"
+  managedBy  String?     // quién la administra (FOCUS, el cliente, un tercero)
+  notes      String?
+  // PENDIENTE (propuesta de un agente o de quien no puede aprobar) | CONFIRMADA | RECHAZADA
+  status     String   @default("PENDIENTE")
+  source     String?
+  sourceUrl  String?
+  approvedById String? @db.Uuid
+  approvedAt DateTime?
+  createdAt  DateTime @default(now())
 
-  @@index([clientId])
+  @@unique([clientId, platform, handle])
+  @@index([clientId, status])
   @@map("social_accounts")
 }
 
