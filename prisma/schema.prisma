@@ -571,6 +571,7 @@ model ContentItem {
   briefs   ProductionBrief[]
   assets   CreativeAsset[]
   calendar ContentCalendar[]
+  approvals Approval[]
 
   @@index([clientId, status])
   @@map("content_items")
@@ -627,7 +628,11 @@ model ContentCalendar {
   brandId       String?      @db.Uuid
   platform      String
   scheduledAt   DateTime
+  // PLANEADO (idea/hueco) | PROGRAMADO (pieza aprobada) | PUBLICADO (marcado a mano) | CANCELADO
   status        String       @default("PLANEADO")
+  title         String?      // obligatorio cuando no hay contenido ligado
+  notes         String?
+  createdAt     DateTime     @default(now())
 
   @@index([clientId, scheduledAt])
   @@map("content_calendar")
@@ -648,8 +653,13 @@ model Approval {
   decidedById String?        @db.Uuid
   decidedAt   DateTime?
   createdAt   DateTime       @default(now())
+  // Fase 3: aprobación de un contenido concreto (actionHash = huella de la versión aprobada)
+  contentItemId String?      @db.Uuid
+  contentItem ContentItem?   @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  decisionNote String?
 
   @@index([clientId, status])
+  @@index([contentItemId])
   @@map("approvals")
 }
 

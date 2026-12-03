@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireActor } from "@/server/auth/guard";
 import { CONTENT_KINDS, listContent } from "@/server/modules/content/service";
 import { listClients } from "@/server/modules/clients/service";
+import { listApprovals } from "@/server/modules/approvals/service";
 import { getT } from "@/lib/i18n/server";
 import { formatDate } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,8 +19,13 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   const actor = await requireActor();
   const { t, locale } = await getT();
   const sp = await searchParams;
-  const [items, clients] = await Promise.all([listContent(actor, { clientId: sp.cliente || undefined, kind: sp.tipo || undefined, status: sp.estado || undefined }), listClients(actor)]);
-  const canApprove = actor.permissions.has("kb:approve");
+  const [items, clients, pending] = await Promise.all([
+    listContent(actor, { clientId: sp.cliente || undefined, kind: sp.tipo || undefined, status: sp.estado || undefined }), listClients(actor),
+    actor.permissions.has("approvals:read") ? listApprovals(actor, { status: "PENDIENTE" }) : Promise.resolve([]),
+  ]);
+  const pendingIds = new Set(pending.map((p) => p.contentItem?.id));
+  const canWrite = actor.permissions.has("content:write");
+  const canRevert = actor.permissions.has("kb:approve");
   return (
     <div className="space-y-6">
       <PageHeader title={t("content.title")} subtitle={t("content.subtitle")} />
@@ -41,7 +47,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
               </div>
               {i.status === "REQUIERE_REVISION_PROFESIONAL" ? <p className="text-xs text-warn">{t("content.needsReview")}</p> : null}
               <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-sm font-sans">{i.body}</pre>
-              {canApprove ? <ContentActions id={i.id} approved={i.status === "APROBADO"} /> : null}
+              <ContentActions id={i.id} title={i.title} body={i.body ?? ""} status={i.status} hasPending={pendingIds.has(i.id)} canWrite={canWrite} canRevert={canRevert} />
             </CardBody></Card>
           ))}
         </div>
