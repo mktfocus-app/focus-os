@@ -1,0 +1,86 @@
+# FOCUS OS — Arquitectura, decisiones y estado
+
+## 1. Arquitectura
+Monolito modular en Next.js 16 (App Router) + TypeScript estricto. Tres capas con dependencias en un solo sentido:
+
+```
+UI (src/app, src/components)  →  Acciones del servidor (src/app/actions)  →  Servicios de dominio (src/server/modules/*)  →  Prisma/PostgreSQL (RLS)
+```
+- La UI **nunca** toca la BD. Las acciones solo validan sesión, llaman a un servicio y traducen errores (`src/server/action.ts`).
+- Los servicios reciben un `Actor` (usuario + permisos + contexto de aislamiento), validan con Zod, comprueban permisos, ejecutan en una transacción con contexto de cliente y escriben auditoría.
+- Toda operación de IA/integración externa vivirá en el servidor (Fase 2+); no hay claves en el cliente.
+
+### Estructura de carpetas
+```
+prisma/                 schema.prisma, migrations/ (versionadas), seed.ts, seed-data/ (8 clientes)
+src/app/                rutas: login, (app)/{dashboard,clientes,proyectos,tareas,usuarios,configuracion,m/[key]}, api/search
+src/app/actions/        server actions (auth, clients+KB, work, preferences)
+src/components/{ui,layout}  primitivas estilo shadcn, sidebar, búsqueda global, toggles
+src/lib/i18n/           diccionarios es/en, proveedor cliente, traductor servidor
+src/server/db/          cliente Prisma y withTenant (contexto RLS)
+src/server/auth/        password, session, guard, permisos/roles, actor
+src/server/modules/     audit, clients, kb, projects, tasks, users, dashboard (un servicio por dominio)
+tests/                  unitarias + integración contra PostgreSQL real
+```
+
+## 2. Decisiones técnicas
+| Decisión | Motivo |
+|---|---|
+| **Auth propia** (sesiones en BD + scrypt) en lugar de Supabase Auth | Permite RLS con el mismo Postgres, sesiones revocables y cero dependencia externa en Fase 1. Migrable a Supabase Auth si se desea. |
+| **Prisma 6.19** (no 7/8-rc) | Última línea estable; 7+ cambia configuración y adaptadores. |
+| **Backend = módulos de Next.js** (no NestJS) | Un solo despliegue; la separación se mantiene con la capa `server/modules`. Los workers (BullMQ) serán un proceso aparte en Fase 3. |
+| **Componentes estilo shadcn escritos a mano** | La CLI de shadcn no es accesible desde el entorno de desarrollo (red restringida). Mismos patrones (cva, tailwind-merge). |
+| **Dos roles de BD** (`focus_owner` migra; `focus_app` opera) | `focus_app` no es superusuario ni BYPASSRLS: el aislamiento por cliente lo impone la BD aunque el código falle. |
+| **i18n propio ligero** (cookie `focus_locale`) | ES por defecto, EN por botón; sin rutas por idioma. Solo se traduce la **interfaz**: los datos (KB, nombres) permanecen en español. |
+| **Sin datos de demostración** | Solo existen los 8 clientes reales del anexo; dashboard y tablas muestran 0/— cuando no hay datos. |
+
+## 3. Aislamiento de datos (RLS)
+Cada tabla con datos de cliente lleva `clientId` y una política `tenant_isolation`. La app abre cada transacción con `withTenant`, que fija `app.is_admin` y `app.client_ids` (solo durante la transacción). **Sin contexto la BD devuelve cero filas.** Roles con `allClients` (ADMIN) ven todo; el resto solo los clientes asignados en `user_client_access`. Probado en `tests/integration.test.ts`.
+
+## 4. Base de conocimiento por cliente
+`kb_entries` guarda campo, valor, fuente, URL, fecha de consulta, tipo de verificación, estado, aprobador y fecha. Estados: CONFIRMADO_OFICIAL, CONFIRMADO_SECUNDARIO, PROPORCIONADO_POR_FOCUS, PENDIENTE_APROBACION, RECHAZADO, DESACTUALIZADO. Reglas implementadas (en `server/modules/kb`):
+- Solo los 3 estados confirmados son **afirmables** (`getUsableFacts`); los pendientes se consultan pero no se afirman.
+- Un dato sin valor nunca se puede aprobar. Confirmar como oficial/secundario exige URL de origen o evidencia.
+- Editar un dato confirmado lo regresa a PENDIENTE. Los datos sensibles (precios, promociones, tarifas) nunca se auto-confirman.
+- Quien no tiene `kb:approve` solo propone (siempre queda pendiente). Cada acción queda en `kb_entry_events` y `activity_logs`.
+- "Adjuntar documentos" es por URL/referencia en Fase 1; la carga de archivos llega con el almacenamiento (Fase 2/3).
+
+## 5. Los 8 expedientes precargados
+PerfilAT Monterrey, PerfilAT México, PerfilAT Kids (grupo "PerfilAT", expedientes independientes), Power Flag Elite (unidades **Power Flag Elite** y **Super Star Elite**), FOCUS Entertainment, BalanC, Revolution Detailing Monterrey y Cintya Ovalle. Cada dato conserva fuente y nivel de verificación; los datos faltantes existen como entradas vacías PENDIENTES (solicitudes de aprobación). Los clientes de salud llevan `requiresProfessionalReview` y las restricciones del anexo como entradas de categoría RESTRICCIONES.
+
+> **Importante — verificación pendiente.** Los sitios de los clientes no fueron accesibles desde el entorno de desarrollo (red restringida). Los datos "oficiales/secundarios" se registraron **tal como los clasifica el anexo** y cada uno lo indica en su nota. La re-verificación en vivo corresponde al Agente 0 (Fase 2) y requiere permitir esos dominios en la red del entorno.
+
+## 6. Sistema visual
+Oscuro por defecto con tema claro (next-themes). Tokens OKLCH en `globals.css` (`--background`, `--surface`, `--border`, `--accent` cian, semánticos ok/warn/danger/info). Tipografía Geist. Sidebar fijo en escritorio y cajón en móvil; tarjetas, tablas, modales nativos `<dialog>`, notificaciones (toast), gráfica (Recharts) y búsqueda global.
+
+## 7. Seguridad implementada (Fase 1)
+Contraseñas scrypt (N=2¹⁵) · sesiones opacas con hash SHA-256, expiración absoluta 7 d / inactividad 8 h, revocables · bloqueo 15 min tras 5 intentos · respuesta idéntica para usuario inexistente (anti-enumeración) · cookie HttpOnly/SameSite=Lax/Secure en producción · cabeceras de seguridad · permisos por rol revisados en cada servicio · RLS · validación Zod en servidor · auditoría de actividad · control de concurrencia en cambios de estado de tareas · cambio de rol/estado invalida sesiones.
+Pendiente (Fase 5): 2FA, rate-limit por IP, cifrado de credenciales de integraciones (AES-256-GCM; la clave ya está en `.env.example`), política de backups automatizados, CSP estricta.
+
+## 8. Estado por fase
+- **Fase 1 — hecha:** proyecto, UI, auth, dashboard, clientes (+ marcas, KB, validación de datos), usuarios/roles, proyectos, tareas (Kanban/lista/calendario/agrupaciones, dependencias, historial), BD con migraciones y RLS, 8 clientes, ES/EN.
+- **Fase 2 (implementada):** ver sección «Fase 2 — IA» abajo.
+- **Fase 3:** automatizaciones, aprobaciones de acciones (nivel 1-3 con hash de versión), calendario editorial, portal de clientes, integraciones, Meta Ads.
+- **Fase 4:** finanzas, CRM, control de servicios contratados, reportes, rentabilidad, módulos de booking (FOCUS Entertainment) y Super Star Elite.
+- **Fase 5:** seguridad avanzada, optimización, pruebas E2E en CI, documentación.
+Las secciones del menú de fases futuras abren una página "Módulo programado" sin datos ficticios.
+
+## 9. Limitaciones conocidas de la Fase 1
+- Sin archivos adjuntos (tareas y evidencia KB por URL).
+- Los filtros "Tipo de servicio" del dashboard no tendrán efecto hasta definir servicios por cliente (Fase 4); hoy devuelven vacío por diseño.
+- Las pruebas de integración usan la BD de desarrollo y limpian sus datos, pero el registro de actividad (`activity_logs`) conserva sus huellas.
+- Modo de funcionamiento verificado con Playwright manual (login, idioma, aprobación, tareas, móvil); aún sin suite E2E automatizada.
+
+
+## Fase 2 — IA (agentes, orquestador, Centro de Comando)
+
+**Estado:** implementada y probada con un cliente LLM simulado *solo en pruebas* (11 pruebas). **No se ha probado contra la API real de Claude** porque aún no hay `ANTHROPIC_API_KEY`. Sin clave, cada instrucción queda `BLOQUEADA` con «Integración de IA pendiente de configuración»; nada se simula.
+
+- **Agentes** (`src/server/ai/agents.ts`): Agente 0 (investigación), Creativo, Producción, Community Manager y Administrativo; cada uno con habilidades y una lista cerrada de herramientas.
+- **Orquestador** (`orchestrator.ts`): valida permiso `agents:run` y visibilidad del cliente, registra la ejecución antes de llamar al modelo, aplica pausa global/por agente, enruta con un modelo ligero cuando falta agente o cliente, y ejecuta un ciclo de herramientas con límites (8 pasos, 20 llamadas, 8000 tokens de salida, 400K tokens totales, 150 s).
+- **Aislamiento:** el `clientId` lo fija el orquestador, nunca el modelo; las herramientas llaman a los servicios de dominio con el actor real (permisos + RLS). El contexto (`context.ts`) solo contiene datos del cliente elegido y separa DATOS CONFIRMADOS de NO CONFIRMADOS.
+- **Datos sensibles:** `propose_kb_update` siempre crea la entrada `PENDIENTE_APROBACION` (aunque el usuario sea administrador); el contenido de clientes de salud se guarda como `REQUIERE_REVISION_PROFESIONAL`. No existen herramientas para publicar, lanzar campañas, mover presupuesto ni pagar.
+- **Trazabilidad:** `agent_runs` y `agent_tool_calls` (con RLS) guardan instrucción, pasos, tokens, entradas/salidas y errores.
+- **Configuración** (`.env.example`): `ANTHROPIC_API_KEY`, `AI_MODEL` (por defecto `claude-opus-5-5`), `AI_ROUTER_MODEL` (`claude-haiku-5-5`), `AI_REFUSAL_FALLBACK`.
+- **Pantallas:** `/comando` (instrucciones e historial), `/comando/[id]` (resultado y herramientas usadas), `/agentes` (estado, pausas, integración), `/contenidos` (revisión y aprobación).
+- **Pendiente:** prueba real con clave; verificación en vivo del Agente 0 requiere permitir los dominios de los clientes en la red; memoria contextual más allá de la base de conocimiento (resúmenes de ejecuciones previas) queda para la siguiente fase.

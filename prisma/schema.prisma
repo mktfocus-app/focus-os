@@ -1,0 +1,907 @@
+// FOCUS OS — modelo relacional (PostgreSQL).
+// Convenciones: ids UUID, tablas en snake_case plural (@@map), toda tabla con datos de cliente
+// lleva "clientId" y está protegida con Row Level Security (ver migración 0002_rls).
+// Fase 1 implementa: identidad, clientes, marcas, KB, proyectos, tareas, auditoría.
+// El resto de entidades queda definido para las fases siguientes (sin lógica aún).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // rol de aplicación (focus_app): sujeto a RLS
+  directUrl = env("DIRECT_URL")   // rol propietario: solo migraciones
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum Sector {
+  HEALTH
+  SPORTS
+  ENTERTAINMENT
+  AUTOMOTIVE
+  FINANCIAL_ADVISORY
+  OTHER
+}
+
+enum ClientStatus {
+  ACTIVE
+  PAUSED
+  PROSPECT
+  ARCHIVED
+}
+
+enum KbCategory {
+  EMPRESA
+  HISTORIA
+  SERVICIOS
+  PRODUCTOS
+  SUCURSALES
+  DIRECCIONES
+  CONTACTOS
+  PUBLICO_OBJETIVO
+  IDENTIDAD_MARCA
+  MANUAL_COMUNICACION
+  TONO_VOZ
+  PROMOCIONES
+  PRECIOS
+  COMPETIDORES
+  PREGUNTAS_FRECUENTES
+  CAMPANAS_ANTERIORES
+  RESULTADOS
+  RESTRICCIONES
+  DOCUMENTOS
+  CONTRATACION_FOCUS
+  ACCESOS
+  OTRO
+}
+
+enum KbStatus {
+  CONFIRMADO_OFICIAL
+  CONFIRMADO_SECUNDARIO
+  PROPORCIONADO_POR_FOCUS
+  PENDIENTE_APROBACION
+  RECHAZADO
+  DESACTUALIZADO
+}
+
+enum VerificationType {
+  OFICIAL
+  SECUNDARIA
+  FOCUS
+  NINGUNA
+}
+
+enum KbAction {
+  CREADO
+  APROBADO
+  RECHAZADO
+  EDITADO
+  EVIDENCIA_SOLICITADA
+  EVIDENCIA_ADJUNTADA
+  MARCADO_DESACTUALIZADO
+}
+
+enum ProjectStatus {
+  PLANEADO
+  ACTIVO
+  PAUSADO
+  COMPLETADO
+  CANCELADO
+}
+
+enum TaskStatus {
+  PENDIENTE
+  EN_PROCESO
+  EN_REVISION
+  CORRECCIONES
+  APROBADA
+  COMPLETADA
+}
+
+enum Priority {
+  BAJA
+  MEDIA
+  ALTA
+  URGENTE
+}
+
+enum DepartmentKey {
+  INVESTIGACION
+  CREATIVO
+  PRODUCCION
+  COMMUNITY
+  ADMINISTRACION
+}
+
+enum ApprovalLevel {
+  AUTOMATICO
+  REVISION
+  OBLIGATORIA
+}
+
+enum ApprovalStatus {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+  INVALIDADA
+}
+
+enum IntegrationStatus {
+  PENDIENTE_CONFIGURACION
+  CONECTADA
+  ERROR
+  DESCONECTADA
+}
+
+enum ExecutionStatus {
+  PENDIENTE
+  EN_EJECUCION
+  EXITOSA
+  FALLIDA
+  PAUSADA
+  OMITIDA
+}
+
+enum RunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  BLOCKED
+}
+
+enum TransactionType {
+  INGRESO
+  EGRESO
+}
+
+// ───────────────────────── Identidad y acceso ─────────────────────────
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique // p.ej. "clients:write"
+  description String
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  key         String           @unique // ADMIN, CREATIVO, PRODUCCION, COMMUNITY, ADMINISTRATIVO, CLIENTE
+  name        String
+  isSystem    Boolean          @default(true)
+  // Los roles con allClients=true ven todos los clientes; el resto, solo los asignados.
+  allClients  Boolean          @default(false)
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model User {
+  id             String          @id @default(uuid()) @db.Uuid
+  email          String          @unique
+  name           String
+  passwordHash   String
+  roleId         String          @db.Uuid
+  role           Role            @relation(fields: [roleId], references: [id])
+  isActive       Boolean         @default(true)
+  failedLogins   Int             @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  clientAccess   UserClientAccess[]
+  sessions       Session[]
+  assignedTasks  Task[]          @relation("TaskAssignee")
+  createdTasks   Task[]          @relation("TaskCreator")
+  notifications  Notification[]
+  activity       ActivityLog[]
+  kbEvents       KbEntryEvent[]
+
+  @@index([roleId])
+  @@map("users")
+}
+
+model UserClientAccess {
+  userId   String @db.Uuid
+  clientId String @db.Uuid
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@id([userId, clientId])
+  @@index([clientId])
+  @@map("user_client_access")
+}
+
+// Sesiones opacas en BD: revocables, con expiración absoluta e inactividad.
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique // SHA-256 del token de la cookie; el token nunca se guarda
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ───────────────────────── Clientes y marcas ─────────────────────────
+
+model Client {
+  id                         String       @id @default(uuid()) @db.Uuid
+  slug                       String       @unique
+  tradeName                  String       @unique // nombre comercial
+  legalName                  String?
+  groupName                  String?      // p.ej. "PerfilAT": agrupa expedientes relacionados SIN mezclar datos
+  sector                     Sector       @default(OTHER)
+  status                     ClientStatus @default(ACTIVE)
+  // Sector salud: todo contenido médico requiere aprobación profesional antes de publicarse.
+  requiresProfessionalReview Boolean      @default(false)
+  contactName                String?
+  contactPhone               String?
+  contactEmail               String?
+  startDate                  DateTime?
+  summary                    String?      // resumen interno (proporcionado por FOCUS)
+  logoUrl                    String?
+  createdAt                  DateTime     @default(now())
+  updatedAt                  DateTime     @updatedAt
+
+  brands          Brand[]
+  access          UserClientAccess[]
+  projects        Project[]
+  tasks           Task[]
+  kbEntries       KbEntry[]
+  activity        ActivityLog[]
+  clientServices  ClientService[]
+  contentItems    ContentItem[]
+  approvals       Approval[]
+  socialAccounts  SocialAccount[]
+  adAccounts      AdAccount[]
+  campaigns       Campaign[]
+  reports         Report[]
+  transactions    Transaction[]
+  invoices        Invoice[]
+  contracts       Contract[]
+  calendar        ContentCalendar[]
+  automationRules AutomationRule[]
+  integrations    Integration[]
+  agentRuns       AgentRun[]
+
+  @@index([status])
+  @@index([groupName])
+  @@map("clients")
+}
+
+// Unidad de marca dentro de un cliente (p.ej. Power Flag Elite / Super Star Elite).
+model Brand {
+  id          String   @id @default(uuid()) @db.Uuid
+  clientId    String   @db.Uuid
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name        String
+  slug        String
+  tagline     String?
+  description String?
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  kbEntries KbEntry[]
+  projects  Project[]
+  tasks     Task[]
+
+  @@unique([clientId, slug])
+  @@map("brands")
+}
+
+// ───────────────────────── Base de conocimiento por cliente ─────────────────────────
+
+model KbEntry {
+  id               String           @id @default(uuid()) @db.Uuid
+  clientId         String           @db.Uuid
+  client           Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  brandId          String?          @db.Uuid
+  brand            Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  category         KbCategory
+  field            String           // campo: "Teléfono público", "Servicio: Control de peso"…
+  value            String?          // vacío = dato no encontrado; siempre con solicitud de aprobación
+  location         String?          // sucursal / ciudad cuando aplica (no se hereda entre expedientes)
+  source           String?          // descripción de la fuente
+  sourceUrl        String?
+  consultedAt      DateTime?        // fecha de consulta de la fuente
+  verificationType VerificationType @default(NINGUNA)
+  status           KbStatus         @default(PENDIENTE_APROBACION)
+  // Datos comerciales sensibles (precios, promociones, tarifas): nunca se auto-confirman.
+  isSensitive      Boolean          @default(false)
+  // Texto de la solicitud cuando el dato está pendiente (qué falta validar y por qué).
+  validationNote   String?
+  approvedById     String?          @db.Uuid
+  approvedAt       DateTime?
+  supersedesId     String?          @db.Uuid // propuesta de actualización de otra entrada
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  events KbEntryEvent[]
+
+  @@index([clientId, status])
+  @@index([clientId, category])
+  @@index([brandId])
+  @@map("kb_entries")
+}
+
+model KbEntryEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  entryId     String   @db.Uuid
+  entry       KbEntry  @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  clientId    String   @db.Uuid // desnormalizado para RLS
+  action      KbAction
+  actorId     String?  @db.Uuid
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  note        String?
+  evidenceUrl String?
+  before      Json?
+  after       Json?
+  createdAt   DateTime @default(now())
+
+  @@index([entryId, createdAt])
+  @@index([clientId])
+  @@map("kb_entry_events")
+}
+
+// ───────────────────────── Departamentos y agentes (Fase 2) ─────────────────────────
+
+model Department {
+  id     String        @id @default(uuid()) @db.Uuid
+  key    DepartmentKey @unique
+  name   String
+  agents Agent[]
+  tasks  Task[]
+
+  @@map("departments")
+}
+
+model Agent {
+  id           String      @id @default(uuid()) @db.Uuid
+  departmentId String      @db.Uuid
+  department   Department  @relation(fields: [departmentId], references: [id])
+  key          String      @unique
+  name         String
+  description  String?
+  isPaused     Boolean     @default(false) // pausa individual
+  skills       AgentSkill[]
+
+  @@map("agents")
+}
+
+model AgentSkill {
+  id          String  @id @default(uuid()) @db.Uuid
+  agentId     String  @db.Uuid
+  agent       Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  key         String
+  name        String
+  description String?
+
+  @@unique([agentId, key])
+  @@map("agent_skills")
+}
+
+// ───────────────────────── Proyectos y tareas ─────────────────────────
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  clientId    String        @db.Uuid
+  client      Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  brandId     String?       @db.Uuid
+  brand       Brand?        @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  name        String
+  description String?
+  status      ProjectStatus @default(PLANEADO)
+  startDate   DateTime?
+  dueDate     DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  tasks        Task[]
+  contentItems ContentItem[]
+
+  @@index([clientId, status])
+  @@map("projects")
+}
+
+model Task {
+  id           String       @id @default(uuid()) @db.Uuid
+  number       Int          @unique @default(autoincrement()) // ID legible: T-0001
+  clientId     String       @db.Uuid
+  client       Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  projectId    String?      @db.Uuid
+  project      Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  brandId      String?      @db.Uuid
+  brand        Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  departmentId String?      @db.Uuid
+  department   Department?  @relation(fields: [departmentId], references: [id])
+  assigneeId   String?      @db.Uuid
+  assignee     User?        @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById  String?      @db.Uuid
+  createdBy    User?        @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  title        String
+  description  String?
+  priority     Priority     @default(MEDIA)
+  status       TaskStatus   @default(PENDIENTE)
+  startDate    DateTime?
+  dueDate      DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  blockedBy TaskDependency[] @relation("DependentTask")
+  blocks    TaskDependency[] @relation("BlockingTask")
+  events    TaskEvent[]
+
+  @@index([clientId, status])
+  @@index([assigneeId, status])
+  @@index([departmentId, status])
+  @@index([dueDate])
+  @@map("tasks")
+}
+
+model TaskDependency {
+  taskId      String @db.Uuid
+  dependsOnId String @db.Uuid
+  clientId    String @db.Uuid // RLS
+  task        Task   @relation("DependentTask", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOn   Task   @relation("BlockingTask", fields: [dependsOnId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, dependsOnId])
+  @@index([clientId])
+  @@map("task_dependencies")
+}
+
+// Historial de la tarea (cambios de estado, responsable, etc.).
+model TaskEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  clientId  String   @db.Uuid // RLS
+  actorId   String?  @db.Uuid
+  type      String   // CREATED | STATUS_CHANGED | ASSIGNED | UPDATED | COMMENT
+  fromValue String?
+  toValue   String?
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([clientId])
+  @@map("task_events")
+}
+
+// ───────────────────────── Auditoría y notificaciones ─────────────────────────
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  clientId   String?  @db.Uuid // nulo = evento global (login, usuarios…)
+  client     Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String   // "client.created", "kb.approved", "auth.login"…
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([clientId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action])
+  @@map("activity_logs")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId  String?   @db.Uuid
+  title     String
+  body      String?
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+// ───────────────────────── Fases 2–4 (estructura definida, sin lógica aún) ─────────────────────────
+
+model ServicePackage {
+  id       String          @id @default(uuid()) @db.Uuid
+  name     String
+  monthlyPrice Decimal?    @db.Decimal(12, 2)
+  services ClientService[]
+
+  @@map("service_packages")
+}
+
+model ClientService {
+  id          String          @id @default(uuid()) @db.Uuid
+  clientId    String          @db.Uuid
+  client      Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  packageId   String?         @db.Uuid
+  package     ServicePackage? @relation(fields: [packageId], references: [id])
+  serviceKey  String          // VIDEO, DISENO, REDES, CAMPANAS, REPORTE…
+  monthlyQty  Int?            // cantidad contratada (nulo = pendiente de definir)
+  isExtra     Boolean         @default(false)
+
+  @@index([clientId])
+  @@map("client_services")
+}
+
+model ContentItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  clientId  String   @db.Uuid
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  projectId String?  @db.Uuid
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  brandId   String?  @db.Uuid
+  kind      String   // GUION, COPY, PARRILLA, BRIEF_VIDEO, BRIEF_DISENO, ANALISIS, PROPUESTA…
+  title     String
+  body      String?  // contenido generado (texto)
+  status    String   @default("BORRADOR") // BORRADOR | REQUIERE_REVISION_PROFESIONAL | APROBADO
+  agentKey  String?  // agente que lo generó (nulo = manual)
+  runId     String?  @db.Uuid
+  createdAt DateTime @default(now())
+
+  scripts  Script[]
+  briefs   ProductionBrief[]
+  assets   CreativeAsset[]
+  calendar ContentCalendar[]
+
+  @@index([clientId, status])
+  @@map("content_items")
+}
+
+model Script {
+  id            String      @id @default(uuid()) @db.Uuid
+  clientId      String      @db.Uuid
+  contentItemId String      @db.Uuid
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  version       Int         @default(1)
+  body          String
+  createdAt     DateTime    @default(now())
+
+  @@index([clientId])
+  @@map("scripts")
+}
+
+model ProductionBrief {
+  id            String      @id @default(uuid()) @db.Uuid
+  clientId      String      @db.Uuid
+  contentItemId String      @db.Uuid
+  contentItem   ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  kind          String      // VIDEO, DISENO, MOTION
+  body          String
+  status        String      @default("PENDIENTE")
+  createdAt     DateTime    @default(now())
+
+  @@index([clientId])
+  @@map("production_briefs")
+}
+
+model CreativeAsset {
+  id            String      @id @default(uuid()) @db.Uuid
+  clientId      String      @db.Uuid
+  contentItemId String?     @db.Uuid
+  contentItem   ContentItem? @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  name          String
+  storagePath   String
+  mimeType      String?
+  version       Int         @default(1)
+  createdAt     DateTime    @default(now())
+
+  @@index([clientId])
+  @@map("creative_assets")
+}
+
+model ContentCalendar {
+  id            String       @id @default(uuid()) @db.Uuid
+  clientId      String       @db.Uuid
+  client        Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  contentItemId String?      @db.Uuid
+  contentItem   ContentItem? @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  brandId       String?      @db.Uuid
+  platform      String
+  scheduledAt   DateTime
+  status        String       @default("PLANEADO")
+
+  @@index([clientId, scheduledAt])
+  @@map("content_calendar")
+}
+
+// Autorizaciones de acciones de agentes. actionHash liga la aprobación a UNA versión exacta de la acción.
+model Approval {
+  id          String         @id @default(uuid()) @db.Uuid
+  clientId    String         @db.Uuid
+  client      Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  level       ApprovalLevel
+  actionType  String
+  actionPayload Json
+  actionHash  String
+  actionVersion Int          @default(1)
+  status      ApprovalStatus @default(PENDIENTE)
+  requestedBy String?
+  decidedById String?        @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime       @default(now())
+
+  @@index([clientId, status])
+  @@map("approvals")
+}
+
+model SocialAccount {
+  id       String @id @default(uuid()) @db.Uuid
+  clientId String @db.Uuid
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  brandId  String? @db.Uuid
+  platform String
+  handle   String
+  externalId String?
+
+  @@index([clientId])
+  @@map("social_accounts")
+}
+
+model AdAccount {
+  id         String @id @default(uuid()) @db.Uuid
+  clientId   String @db.Uuid
+  client     Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  platform   String @default("META")
+  externalId String?
+  campaigns  Campaign[]
+
+  @@index([clientId])
+  @@map("ad_accounts")
+}
+
+model Campaign {
+  id          String     @id @default(uuid()) @db.Uuid
+  clientId    String     @db.Uuid
+  client      Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  adAccountId String?    @db.Uuid
+  adAccount   AdAccount? @relation(fields: [adAccountId], references: [id], onDelete: SetNull)
+  name        String
+  status      String     @default("BORRADOR")
+  metrics     CampaignMetric[]
+
+  @@index([clientId])
+  @@map("campaigns")
+}
+
+model CampaignMetric {
+  id         String   @id @default(uuid()) @db.Uuid
+  clientId   String   @db.Uuid
+  campaignId String   @db.Uuid
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  date       DateTime @db.Date
+  spend      Decimal  @db.Decimal(12, 2) @default(0)
+  impressions Int     @default(0)
+  clicks     Int      @default(0)
+  results    Int      @default(0)
+
+  @@unique([campaignId, date])
+  @@index([clientId, date])
+  @@map("campaign_metrics")
+}
+
+model SocialMetric {
+  id         String   @id @default(uuid()) @db.Uuid
+  clientId   String   @db.Uuid
+  platform   String
+  date       DateTime @db.Date
+  reach      Int      @default(0)
+  impressions Int     @default(0)
+  interactions Int    @default(0)
+  followers  Int      @default(0)
+
+  @@unique([clientId, platform, date])
+  @@map("social_metrics")
+}
+
+model Report {
+  id       String   @id @default(uuid()) @db.Uuid
+  clientId String   @db.Uuid
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  period   String   // 2026-11
+  status   String   @default("BORRADOR")
+  body     Json?
+  createdAt DateTime @default(now())
+
+  @@index([clientId, period])
+  @@map("reports")
+}
+
+model Transaction {
+  id        String          @id @default(uuid()) @db.Uuid
+  clientId  String?         @db.Uuid // nulo = gasto operativo de la agencia
+  client    Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  type      TransactionType
+  amount    Decimal         @db.Decimal(12, 2)
+  concept   String
+  occurredAt DateTime
+  createdAt DateTime        @default(now())
+
+  @@index([clientId, occurredAt])
+  @@map("transactions")
+}
+
+model Invoice {
+  id       String   @id @default(uuid()) @db.Uuid
+  clientId String   @db.Uuid
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  number   String
+  amount   Decimal  @db.Decimal(12, 2)
+  dueDate  DateTime?
+  paidAt   DateTime?
+
+  @@unique([clientId, number])
+  @@map("invoices")
+}
+
+model Prospect {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  contact   String?
+  stage     String   @default("NUEVO")
+  createdAt DateTime @default(now())
+  quotations Quotation[]
+
+  @@map("prospects")
+}
+
+model Quotation {
+  id         String   @id @default(uuid()) @db.Uuid
+  prospectId String   @db.Uuid
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  amount     Decimal  @db.Decimal(12, 2)
+  status     String   @default("BORRADOR")
+  createdAt  DateTime @default(now())
+
+  @@map("quotations")
+}
+
+model Contract {
+  id       String   @id @default(uuid()) @db.Uuid
+  clientId String   @db.Uuid
+  client   Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title    String
+  fileRef  String?
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  @@index([clientId])
+  @@map("contracts")
+}
+
+model Integration {
+  id          String            @id @default(uuid()) @db.Uuid
+  clientId    String?           @db.Uuid // nulo = integración global de la agencia
+  client      Client?           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  provider    String            // META_MARKETING, META_GRAPH, TIKTOK, GOOGLE_DRIVE, GMAIL, GOOGLE_CALENDAR, WHATSAPP, AI_MODEL
+  status      IntegrationStatus @default(PENDIENTE_CONFIGURACION)
+  accountLabel String?
+  encryptedCredentials String?  // AES-256-GCM; la clave maestra vive solo en variables de entorno
+  lastSyncAt  DateTime?
+  lastError   String?
+
+  @@unique([clientId, provider])
+  @@map("integrations")
+}
+
+model AutomationRule {
+  id         String   @id @default(uuid()) @db.Uuid
+  clientId   String?  @db.Uuid
+  client     Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  name       String
+  event      String
+  condition  Json?
+  action     Json
+  isActive   Boolean  @default(true)
+  executions AutomationExecution[]
+
+  @@map("automation_rules")
+}
+
+model AutomationExecution {
+  id             String          @id @default(uuid()) @db.Uuid
+  ruleId         String          @db.Uuid
+  rule           AutomationRule  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  clientId       String?         @db.Uuid
+  eventId        String          // idempotencia
+  status         ExecutionStatus @default(PENDIENTE)
+  attempts       Int             @default(0)
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  logs           ExecutionLog[]
+
+  @@unique([ruleId, eventId])
+  @@map("automation_executions")
+}
+
+model ExecutionLog {
+  id          String              @id @default(uuid()) @db.Uuid
+  executionId String              @db.Uuid
+  execution   AutomationExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  level       String              @default("INFO")
+  message     String
+  createdAt   DateTime            @default(now())
+
+  @@index([executionId])
+  @@map("execution_logs")
+}
+
+// ───────────────────────── Fase 2: ejecuciones de agentes ─────────────────────────
+
+model AgentRun {
+  id           String      @id @default(uuid()) @db.Uuid
+  clientId     String?     @db.Uuid // nulo = consulta global (solo lectura agregada)
+  client       Client?     @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  agentKey     String?
+  actorId      String?     @db.Uuid
+  instruction  String
+  status       RunStatus   @default(RUNNING)
+  result       String?
+  error        String?
+  model        String?
+  steps        Int         @default(0)
+  inputTokens  Int         @default(0)
+  outputTokens Int         @default(0)
+  createdAt    DateTime    @default(now())
+  finishedAt   DateTime?
+  toolCalls    AgentToolCall[]
+
+  @@index([clientId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("agent_runs")
+}
+
+// Registro de cada llamada a herramienta: qué, con qué datos, resultado, error y duración.
+model AgentToolCall {
+  id         String   @id @default(uuid()) @db.Uuid
+  runId      String   @db.Uuid
+  run        AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  clientId   String?  @db.Uuid
+  tool       String
+  input      Json
+  output     Json?
+  ok         Boolean  @default(true)
+  error      String?
+  durationMs Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([runId, createdAt])
+  @@map("agent_tool_calls")
+}
+
+model SystemSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?  @db.Uuid
+
+  @@map("system_settings")
+}

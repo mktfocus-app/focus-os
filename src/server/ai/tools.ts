@@ -1,0 +1,172 @@
+import { z } from "zod";
+import { prisma } from "../db/client";
+import type { Actor } from "../auth/actor";
+import { assertCan } from "../auth/actor";
+import { createTask, listTasks } from "../modules/tasks/service";
+import { listProjects } from "../modules/projects/service";
+import { CONTENT_KINDS, createContentItem, listContent } from "../modules/content/service";
+import { createKbEntry, pendingValidation } from "../modules/kb/service";
+import { dashboardCards } from "../modules/dashboard/service";
+import { CATEGORIES } from "../modules/kb/schemas";
+import type { LlmTool } from "./llm";
+import type { AgentKey } from "./agents";
+import { AGENTS } from "./agents";
+
+/**
+ * Contexto de una ejecución. `clientId` lo fija el orquestador y NUNCA proviene del modelo:
+ * aunque el modelo intente pasar otro cliente, se ignora. Cada herramienta usa los servicios de dominio con el Actor real
+ * (permisos + RLS), así que un agente jamás puede hacer más que el usuario que lo lanzó.
+ */
+export type ToolContext = { actor: Actor; clientId: string | null; runId: string; agentKey: AgentKey };
+
+type ToolDef = {
+  spec: LlmTool;
+  needsClient: boolean;
+  run: (ctx: ToolContext, input: unknown) => Promise<unknown>;
+};
+
+const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const need = (ctx: ToolContext) => {
+  if (!ctx.clientId) throw new Error("Esta herramienta requiere un cliente seleccionado.");
+  return ctx.clientId;
+};
+
+export const TOOLS: Record<string, ToolDef> = {
+  list_tasks: {
+    needsClient: false,
+    spec: {
+      name: "list_tasks",
+      description: "Lista tareas del cliente actual (o de todos los clientes autorizados si no hay cliente). Incluye estado, prioridad, responsable, fecha límite y si está atrasada.",
+      input_schema: { type: "object", properties: { only_open: { type: "boolean", description: "Solo tareas no completadas (por defecto true)" }, only_overdue: { type: "boolean" } }, additionalProperties: false },
+    },
+    async run(ctx, input) {
+      const i = z.object({ only_open: z.boolean().default(true), only_overdue: z.boolean().default(false) }).parse(input ?? {});
+      const tasks = await listTasks(ctx.actor, { clientId: ctx.clientId ?? undefined });
+      const now = Date.now();
+      return tasks
+        .filter((t) => (!i.only_open || t.status !== "COMPLETADA") && (!i.only_overdue || (t.dueDate && t.dueDate.getTime() < now && t.status !== "COMPLETADA")))
+        .slice(0, 60)
+        .map((t) => ({ id: t.id, cliente: t.client.tradeName, titulo: t.title, estado: t.status, prioridad: t.priority, responsable: t.assignee?.name ?? null, vence: iso(t.dueDate), atrasada: !!t.dueDate && t.dueDate.getTime() < now && t.status !== "COMPLETADA" }));
+    },
+  },
+  list_projects: {
+    needsClient: true,
+    spec: { name: "list_projects", description: "Lista los proyectos del cliente actual.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+    async run(ctx) {
+      const ps = await listProjects(ctx.actor, { clientId: need(ctx) });
+      return ps.map((p) => ({ id: p.id, nombre: p.name, estado: p.status, vence: iso(p.dueDate), tareas: p._count.tasks }));
+    },
+  },
+  list_content: {
+    needsClient: false,
+    spec: {
+      name: "list_content",
+      description: "Lista contenidos ya generados para el cliente actual (guiones, copys, parrillas, briefs). Úsala para evitar repetir ideas.",
+      input_schema: { type: "object", properties: { kind: { type: "string", enum: [...CONTENT_KINDS] } }, additionalProperties: false },
+    },
+    async run(ctx, input) {
+      const i = z.object({ kind: z.enum(CONTENT_KINDS).optional() }).parse(input ?? {});
+      const items = await listContent(ctx.actor, { clientId: ctx.clientId ?? undefined, kind: i.kind });
+      return items.slice(0, 40).map((c) => ({ id: c.id, tipo: c.kind, titulo: c.title, estado: c.status, fecha: iso(c.createdAt) }));
+    },
+  },
+  save_content: {
+    needsClient: true,
+    spec: {
+      name: "save_content",
+      description: "Guarda un entregable (guion, copy, parrilla, brief, análisis o propuesta) como borrador en el expediente del cliente actual. Es la forma de entregar trabajo. En clientes del sector salud queda marcado para revisión profesional.",
+      input_schema: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: [...CONTENT_KINDS] },
+          title: { type: "string", description: "Título breve y descriptivo" },
+          body: { type: "string", description: "Contenido completo en texto (Markdown permitido)" },
+          project_id: { type: "string", description: "Opcional: id de un proyecto del cliente (obtenido con list_projects)" },
+        },
+        required: ["kind", "title", "body"], additionalProperties: false,
+      },
+    },
+    async run(ctx, input) {
+      const i = z.object({ kind: z.enum(CONTENT_KINDS), title: z.string(), body: z.string(), project_id: z.string().optional() }).parse(input);
+      const item = await createContentItem(ctx.actor, { clientId: need(ctx), projectId: i.project_id || null, kind: i.kind, title: i.title, body: i.body }, { agentKey: ctx.agentKey, runId: ctx.runId });
+      return { id: item.id, estado: item.status, nota: item.status === "REQUIERE_REVISION_PROFESIONAL" ? "Guardado; requiere revisión profesional antes de usarse." : "Guardado como borrador." };
+    },
+  },
+  create_task: {
+    needsClient: true,
+    spec: {
+      name: "create_task",
+      description: "Crea una tarea de seguimiento para el cliente actual (acción interna de nivel automático).",
+      input_schema: {
+        type: "object",
+        properties: {
+          title: { type: "string" }, description: { type: "string" },
+          priority: { type: "string", enum: ["BAJA", "MEDIA", "ALTA", "URGENTE"] },
+          due_date: { type: "string", description: "Fecha límite AAAA-MM-DD (opcional)" },
+        },
+        required: ["title"], additionalProperties: false,
+      },
+    },
+    async run(ctx, input) {
+      const i = z.object({ title: z.string(), description: z.string().optional(), priority: z.enum(["BAJA", "MEDIA", "ALTA", "URGENTE"]).default("MEDIA"), due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(input);
+      const dept = await prisma.department.findUnique({ where: { key: AGENTS[ctx.agentKey].department } });
+      const t = await createTask(ctx.actor, { clientId: need(ctx), departmentId: dept?.id ?? null, title: i.title, description: i.description ?? "", priority: i.priority, dueDate: i.due_date ?? "" });
+      return { id: t.id, numero: t.number, estado: t.status };
+    },
+  },
+  list_pending_validation: {
+    needsClient: true,
+    spec: { name: "list_pending_validation", description: "Lista los datos del expediente que están pendientes de validación (con o sin valor).", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+    async run(ctx) {
+      const rows = await pendingValidation(ctx.actor, need(ctx));
+      return rows.map((r) => ({ id: r.id, categoria: r.category, campo: r.field, valor: r.value, sensible: r.isSensitive, nota: r.validationNote }));
+    },
+  },
+  propose_kb_update: {
+    needsClient: true,
+    spec: {
+      name: "propose_kb_update",
+      description: "Propone un dato nuevo o una actualización para la base de conocimiento del cliente. SIEMPRE queda como PENDIENTE DE APROBACIÓN: un humano decide si es oficial. Nunca presentes lo propuesto como confirmado.",
+      input_schema: {
+        type: "object",
+        properties: {
+          category: { type: "string", enum: [...CATEGORIES] },
+          field: { type: "string" }, value: { type: "string" },
+          source: { type: "string", description: "De dónde proviene el dato (persona, documento, URL)" },
+          source_url: { type: "string" },
+          replaces_entry_id: { type: "string", description: "Opcional: id de un dato existente que esta propuesta actualizaría" },
+          is_sensitive: { type: "boolean", description: "true si es precio, promoción, tarifa o dato comercial sensible" },
+        },
+        required: ["category", "field", "value", "source"], additionalProperties: false,
+      },
+    },
+    async run(ctx, input) {
+      assertCan(ctx.actor, "kb:write");
+      const i = z.object({ category: z.enum(CATEGORIES), field: z.string(), value: z.string(), source: z.string(), source_url: z.string().optional(), replaces_entry_id: z.string().optional(), is_sensitive: z.boolean().default(false) }).parse(input);
+      const e = await createKbEntry(ctx.actor, need(ctx), { category: i.category, field: i.field, value: i.value, sourceUrl: i.source_url?.startsWith("http") ? i.source_url : "", isSensitive: i.is_sensitive },
+        { forcePending: true, source: `Propuesta de ${AGENTS[ctx.agentKey].name}: ${i.source}`.slice(0, 300), supersedesId: i.replaces_entry_id, note: "Propuesta de agente: requiere validación humana." });
+      return { id: e.id, estado: e.status, nota: "Registrado como PENDIENTE DE APROBACIÓN." };
+    },
+  },
+  clients_overview: {
+    needsClient: false,
+    spec: { name: "clients_overview", description: "Resumen operativo por cliente autorizado: tareas abiertas, atrasadas y datos por validar. Solo cifras agregadas.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+    async run(ctx) {
+      assertCan(ctx.actor, "dashboard:read");
+      const cards = await dashboardCards(ctx.actor);
+      return cards.map((c) => ({ cliente: c.client.tradeName, estado: c.client.status, tareas_abiertas: c.openTasks, atrasadas: c.overdueTasks, datos_por_validar: c.pendingValidations, proyectos_activos: c.activeProjects }));
+    },
+  },
+};
+
+/** Especificaciones visibles para el modelo: solo las del agente y válidas para el modo (con/sin cliente). */
+export function toolSpecsFor(agent: AgentKey, hasClient: boolean): LlmTool[] {
+  return AGENTS[agent].tools.map((n) => TOOLS[n]).filter((t): t is ToolDef => !!t && (hasClient || !t.needsClient)).map((t) => t.spec);
+}
+
+export function toolAllowed(agent: AgentKey, name: string, hasClient: boolean): ToolDef | null {
+  if (!AGENTS[agent].tools.includes(name)) return null;
+  const t = TOOLS[name];
+  if (!t || (t.needsClient && !hasClient)) return null;
+  return t;
+}
