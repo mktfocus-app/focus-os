@@ -110,16 +110,24 @@ describe("orquestador", () => {
     expect(rows.every((e) => e.status === "PENDIENTE_APROBACION" && e.verificationType === "NINGUNA" && !e.approvedById)).toBe(true);
   });
 
-  it("solo el Agente 0 recibe búsqueda web, y solo con cliente seleccionado", async () => {
+  it("la búsqueda web solo la reciben Agente 0, Creativo y Community, y solo con cliente seleccionado", async () => {
     const a = await admin();
     const bal = await clientId("balanc");
     const names = (calls: LlmRequest[]) => (calls[0]!.tools ?? []).map((t) => t.name);
     const inv = scripted([done("ok")]);
     await runCommand(a, { instruction: "Completa el expediente", clientId: bal, agentKey: "investigacion" }, { llm: inv.llm });
     expect(names(inv.calls)).toContain("web_search");
-    const cre = scripted([done("ok")]);
-    await runCommand(a, { instruction: "Escribe un guion corto", clientId: bal, agentKey: "creativo" }, { llm: cre.llm });
-    expect(names(cre.calls)).not.toContain("web_search");
+    for (const agentKey of ["creativo", "community"] as const) {
+      const w = scripted([done("ok")]);
+      await runCommand(a, { instruction: "Propón ideas con tendencias actuales", clientId: bal, agentKey }, { llm: w.llm });
+      expect(names(w.calls)).toContain("web_search");
+      expect(((w.calls[0]!.tools ?? []).find((t) => t.name === "web_search") as { max_uses?: number }).max_uses).toBe(5);
+    }
+    for (const agentKey of ["produccion", "administrativo"] as const) {
+      const n = scripted([done("ok")]);
+      await runCommand(a, { instruction: "Dame un resumen del estado actual", clientId: bal, agentKey }, { llm: n.llm });
+      expect(names(n.calls)).not.toContain("web_search");
+    }
     const sinCliente = scripted([done("ok")]);
     await runCommand(a, { instruction: "Completa el expediente", agentKey: "investigacion" }, { llm: sinCliente.llm });
     expect(names(sinCliente.calls)).not.toContain("web_search");
