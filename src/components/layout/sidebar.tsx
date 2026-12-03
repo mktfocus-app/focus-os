@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/client";
 import { NAV } from "./nav";
 
-export function Sidebar({ permissions }: { permissions: string[] }) {
+export function Sidebar({ permissions, badges = {} }: { permissions: string[]; badges?: Record<string, number> }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const { t } = useT();
@@ -24,6 +24,7 @@ export function Sidebar({ permissions }: { permissions: string[] }) {
             <Icon size={17} className="shrink-0" />
             <span className="flex-1 truncate">{t(n.label)}</span>
             {n.phase ? <span className="rounded border border-border px-1.5 text-[10px] uppercase text-muted/80">{t("phase")} {n.phase}</span> : null}
+            {badges[n.key] ? <span aria-label={`${badges[n.key]} pendientes`} className="rounded-full bg-warn px-1.5 text-[11px] font-semibold leading-5 text-black">{badges[n.key]}</span> : null}
           </Link>
         );
       })}

@@ -92,6 +92,7 @@ export const es = {
   "calendar.schedule": "Programar", "calendar.unschedule": "Regresar a planeado", "calendar.markPublished": "Marcar como publicado", "calendar.cancel": "Cancelar", "calendar.reopen": "Reabrir",
   "calendar.status.PLANEADO": "Planeado", "calendar.status.PROGRAMADO": "Programado", "calendar.status.PUBLICADO": "Publicado", "calendar.status.CANCELADO": "Cancelado",
   "calendar.manualNote": "FOCUS OS aún no publica en redes: «Publicado» se marca a mano cuando alguien publica. La publicación automática llegará con las integraciones.",
+  "dash.pendingApprovals": "Aprobaciones pendientes",
 } as const;
 
 export type DictKey = keyof typeof es;
@@ -189,6 +190,7 @@ export const en: Record<DictKey, string> = {
   "calendar.schedule": "Schedule", "calendar.unschedule": "Back to planned", "calendar.markPublished": "Mark as published", "calendar.cancel": "Cancel", "calendar.reopen": "Reopen",
   "calendar.status.PLANEADO": "Planned", "calendar.status.PROGRAMADO": "Scheduled", "calendar.status.PUBLICADO": "Published", "calendar.status.CANCELADO": "Cancelled",
   "calendar.manualNote": "FOCUS OS does not post to social networks yet: “Published” is marked by hand when someone posts. Automatic publishing will come with integrations.",
+  "dash.pendingApprovals": "Pending approvals",
 };
 
 export const LOCALES = ["es", "en"] as const;

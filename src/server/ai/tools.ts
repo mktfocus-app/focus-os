@@ -6,6 +6,7 @@ import { createTask, listTasks } from "../modules/tasks/service";
 import { listProjects } from "../modules/projects/service";
 import { CONTENT_KINDS, createContentItem, listContent } from "../modules/content/service";
 import { createKbEntry, pendingValidation } from "../modules/kb/service";
+import { PLATFORMS, createCalendarEntry, listCalendar } from "../modules/calendar/service";
 import { dashboardCards } from "../modules/dashboard/service";
 import { CATEGORIES } from "../modules/kb/schemas";
 import type { LlmTool } from "./llm";
@@ -146,6 +147,49 @@ export const TOOLS: Record<string, ToolDef> = {
       const e = await createKbEntry(ctx.actor, need(ctx), { category: i.category, field: i.field, value: i.value, sourceUrl: i.source_url?.startsWith("http") ? i.source_url : "", isSensitive: i.is_sensitive },
         { forcePending: true, source: `Propuesta de ${AGENTS[ctx.agentKey].name}: ${i.source}`.slice(0, 300), supersedesId: i.replaces_entry_id, note: "Propuesta de agente: requiere validación humana." });
       return { id: e.id, estado: e.status, nota: "Registrado como PENDIENTE DE APROBACIÓN." };
+    },
+  },
+  list_calendar: {
+    needsClient: false,
+    spec: {
+      name: "list_calendar",
+      description: "Lista las entradas del calendario editorial de un mes (cliente actual, o todos los autorizados si no hay cliente). Úsala antes de proponer una parrilla para no duplicar ni empalmar publicaciones.",
+      input_schema: { type: "object", properties: { month: { type: "string", description: "Mes AAAA-MM (por defecto, el mes actual)" } }, additionalProperties: false },
+    },
+    async run(ctx, input) {
+      const i = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }).parse(input ?? {});
+      const month = i.month ?? new Date().toISOString().slice(0, 7);
+      const rows = await listCalendar(ctx.actor, { clientId: ctx.clientId ?? undefined, month });
+      return rows.slice(0, 80).map((e) => ({ id: e.id, cliente: e.client.tradeName, plataforma: e.platform, fecha: e.scheduledAt.toISOString(), titulo: e.title ?? e.contentItem?.title ?? null, estado: e.status }));
+    },
+  },
+  propose_calendar_entry: {
+    needsClient: true,
+    spec: {
+      name: "propose_calendar_entry",
+      description: "Propone una entrada en el calendario editorial del cliente actual. SIEMPRE queda como PLANEADA: un humano debe aprobar el contenido y programarla. No publica nada. Puedes ligar un contenido ya guardado (content_id, obtenido con list_content) o dar solo un título de idea.",
+      input_schema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Título breve de la idea o pieza (obligatorio si no das content_id)" },
+          platform: { type: "string", enum: [...PLATFORMS] },
+          scheduled_at: { type: "string", description: "Fecha y hora propuestas, hora de Monterrey, formato AAAA-MM-DDTHH:MM" },
+          content_id: { type: "string", description: "Opcional: id de un contenido del cliente (list_content)" },
+          notes: { type: "string", description: "Opcional: objetivo, formato o aclaraciones" },
+        },
+        required: ["platform", "scheduled_at"], additionalProperties: false,
+      },
+    },
+    async run(ctx, input) {
+      const i = z.object({
+        title: z.string().optional(), platform: z.enum(PLATFORMS), scheduled_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Usa el formato AAAA-MM-DDTHH:MM"),
+        content_id: z.string().optional(), notes: z.string().optional(),
+      }).parse(input);
+      const e = await createCalendarEntry(ctx.actor, {
+        clientId: need(ctx), platform: i.platform, scheduledAt: `${i.scheduled_at}:00-06:00`, title: i.title, contentItemId: i.content_id || null,
+        notes: `Propuesto por ${AGENTS[ctx.agentKey].name}${i.notes ? `. ${i.notes}` : ""}`.slice(0, 2000),
+      }, { forcePlanned: true });
+      return { id: e.id, estado: e.status, nota: "Quedó PLANEADA. Un humano debe aprobar el contenido y programarla." };
     },
   },
   clients_overview: {
