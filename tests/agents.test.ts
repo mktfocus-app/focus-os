@@ -110,6 +110,57 @@ describe("orquestador", () => {
     expect(rows.every((e) => e.status === "PENDIENTE_APROBACION" && e.verificationType === "NINGUNA" && !e.approvedById)).toBe(true);
   });
 
+  it("la búsqueda web solo la reciben Agente 0, Creativo y Community, y solo con cliente seleccionado", async () => {
+    const a = await admin();
+    const bal = await clientId("balanc");
+    const names = (calls: LlmRequest[]) => (calls[0]!.tools ?? []).map((t) => t.name);
+    const inv = scripted([done("ok")]);
+    await runCommand(a, { instruction: "Completa el expediente", clientId: bal, agentKey: "investigacion" }, { llm: inv.llm });
+    expect(names(inv.calls)).toContain("web_search");
+    for (const agentKey of ["creativo", "community"] as const) {
+      const w = scripted([done("ok")]);
+      await runCommand(a, { instruction: "Propón ideas con tendencias actuales", clientId: bal, agentKey }, { llm: w.llm });
+      expect(names(w.calls)).toContain("web_search");
+      expect(((w.calls[0]!.tools ?? []).find((t) => t.name === "web_search") as { max_uses?: number }).max_uses).toBe(5);
+    }
+    for (const agentKey of ["produccion", "administrativo"] as const) {
+      const n = scripted([done("ok")]);
+      await runCommand(a, { instruction: "Dame un resumen del estado actual", clientId: bal, agentKey }, { llm: n.llm });
+      expect(names(n.calls)).not.toContain("web_search");
+    }
+    const sinCliente = scripted([done("ok")]);
+    await runCommand(a, { instruction: "Completa el expediente", agentKey: "investigacion" }, { llm: sinCliente.llm });
+    expect(names(sinCliente.calls)).not.toContain("web_search");
+    process.env.AI_WEB_SEARCH = "0";
+    try {
+      const off = scripted([done("ok")]);
+      await runCommand(a, { instruction: "Completa el expediente", clientId: bal, agentKey: "investigacion" }, { llm: off.llm });
+      expect(names(off.calls)).not.toContain("web_search");
+    } finally { delete process.env.AI_WEB_SEARCH; }
+  });
+
+  it("búsqueda web: registra consultas y páginas, continúa tras pause_turn y lo hallado queda PENDIENTE", async () => {
+    const a = await admin();
+    const bal = await clientId("balanc");
+    const { llm, calls } = scripted([
+      res([{ type: "server_tool_use", id: "s1", name: "web_search", input: { query: "BalanC sucursales" } },
+           { type: "web_search_tool_result", tool_use_id: "s1", content: [{ type: "web_search_result", title: "BalanC", url: "https://example.com/balanc" }] }], "pause_turn"),
+      use("t1", "propose_kb_update", { category: "SUCURSALES", field: "Sucursal web (TEST)", value: "Centro", source: "Sitio oficial", source_url: "https://example.com/balanc" }),
+      done("Propuesta registrada con su URL."),
+    ]);
+    const r = await runCommand(a, { instruction: "Completa las sucursales con búsqueda web", clientId: bal, agentKey: "investigacion" }, { llm });
+    expect(r.status).toBe("COMPLETED");
+    // tras pause_turn el contenido del asistente se devuelve tal cual (sin mensaje de usuario intermedio)
+    expect(calls).toHaveLength(3);
+    expect(calls[1]!.messages.slice(0, 3).map((m) => m.role)).toEqual(["user", "assistant", "assistant"]);
+    const run = await getRun(a, r.runId);
+    expect(run.toolCalls.some((t) => t.tool === "web_search" && JSON.stringify(t.input).includes("BalanC sucursales"))).toBe(true);
+    expect(run.toolCalls.some((t) => t.tool === "web_search_result" && JSON.stringify(t.output).includes("example.com/balanc"))).toBe(true);
+    const rows = await withTenant(a.tenant, (tx) => tx.kbEntry.findMany({ where: { clientId: bal, source: { startsWith: "Propuesta de" } } }));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.status).toBe("PENDIENTE_APROBACION");
+  });
+
   it("sin ANTHROPIC_API_KEY queda BLOQUEADA y no simula nada", async () => {
     const a = await admin();
     const saved = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;

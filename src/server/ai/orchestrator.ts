@@ -11,6 +11,8 @@ import { toolAllowed, toolSpecsFor } from "./tools";
 
 /** Límites de ejecución. Una ejecución que los excede se detiene y queda registrada como FALLIDA. */
 export const LIMITS = { maxSteps: 8, maxToolCalls: 20, maxOutputTokens: 8000, maxTotalTokens: 400_000, wallMs: 150_000, toolOutputChars: 12_000 };
+/** El Agente 0 busca en la web y registra muchos datos: se le permite más recorrido (sigue acotado). */
+const limitsFor = (agent: AgentKey) => (agent === "investigacion" ? { ...LIMITS, maxSteps: 14, maxToolCalls: 40, wallMs: 240_000 } : LIMITS);
 
 export type CommandInput = { instruction: string; clientId?: string | null; agentKey?: string | null };
 export type CommandResult = { runId: string; status: "COMPLETED" | "FAILED" | "BLOCKED"; text: string };
@@ -80,7 +82,7 @@ export async function runCommand(actor: Actor, raw: CommandInput, deps: Deps = {
 
   const started = Date.now();
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), LIMITS.wallMs);
+  let timer = setTimeout(() => ctl.abort(), 240_000);
   let inTok = 0, outTok = 0, steps = 0;
   try {
     if (await isAiPaused()) return await fail(runId, clientId, "BLOCKED", "La IA está en pausa global. Un administrador debe reanudarla en Agentes IA.");
@@ -101,6 +103,9 @@ export async function runCommand(actor: Actor, raw: CommandInput, deps: Deps = {
       await withTenant(actor.tenant, (tx) => tx.agentRun.update({ where: { id: runId }, data: { agentKey, clientId } }));
     }
     const agent = AGENTS[agentKey!];
+    const lim = limitsFor(agent.key);
+    clearTimeout(timer);
+    timer = setTimeout(() => ctl.abort(), Math.max(1000, lim.wallMs - (Date.now() - started)));
 
     // 2) Pausa individual del agente.
     const row = await prisma.agent.findUnique({ where: { key: agent.key } });
@@ -116,13 +121,28 @@ export async function runCommand(actor: Actor, raw: CommandInput, deps: Deps = {
     let toolCalls = 0;
     let finalText = "";
     for (;;) {
-      if (steps >= LIMITS.maxSteps) return await fail(runId, clientId, "FAILED", `Se alcanzó el límite de ${LIMITS.maxSteps} pasos sin terminar.`, { steps, inputTokens: inTok, outputTokens: outTok });
+      if (Date.now() - started > lim.wallMs) return await fail(runId, clientId, "FAILED", "La ejecución excedió el tiempo máximo.", { steps, inputTokens: inTok, outputTokens: outTok });
+      if (steps >= lim.maxSteps) return await fail(runId, clientId, "FAILED", `Se alcanzó el límite de ${lim.maxSteps} pasos sin terminar.`, { steps, inputTokens: inTok, outputTokens: outTok });
       if (inTok + outTok > LIMITS.maxTotalTokens) return await fail(runId, clientId, "FAILED", "Se alcanzó el límite de tokens de la ejecución.", { steps, inputTokens: inTok, outputTokens: outTok });
       steps++;
-      const res = await llm.complete({ model: MODELS.agent(), system, messages, tools, maxTokens: LIMITS.maxOutputTokens, signal: ctl.signal });
+      const res = await llm.complete({ model: MODELS.agent(), system, messages, tools, maxTokens: lim.maxOutputTokens, signal: ctl.signal });
       inTok += res.inputTokens; outTok += res.outputTokens;
       if (res.stopReason === "refusal") return await fail(runId, clientId, "FAILED", "El modelo rechazó la solicitud por sus políticas de seguridad. Reformula la instrucción.", { steps, inputTokens: inTok, outputTokens: outTok, model: res.model });
       if (res.stopReason === "max_tokens") return await fail(runId, clientId, "FAILED", "La respuesta excedió el máximo de tokens. Pide una entrega más corta o dividida.", { steps, inputTokens: inTok, outputTokens: outTok, model: res.model });
+
+      // Trazabilidad de la búsqueda web (la ejecuta el proveedor): qué se buscó y qué páginas devolvió.
+      for (const b of res.content) {
+        if (b.type === "server_tool_use") await logCall(actor, runId, clientId, String(b.name), b.input, true, null, null, 0);
+        else if (b.type === "web_search_tool_result") {
+          const c = b.content;
+          const isErr = !Array.isArray(c);
+          await logCall(actor, runId, clientId, "web_search_result", { tool_use_id: b.tool_use_id }, !isErr,
+            isErr ? null : (c as { title?: string; url?: string }[]).slice(0, 10).map((r) => ({ titulo: r.title ?? null, url: r.url ?? null })),
+            isErr ? String((c as { error_code?: string } | undefined)?.error_code ?? "error de búsqueda") : null, 0);
+        }
+      }
+      // El proveedor pausó un turno largo (búsquedas en curso): se le devuelve tal cual para que continúe.
+      if (res.stopReason === "pause_turn") { messages.push({ role: "assistant", content: res.content }); continue; }
 
       const uses = res.content.filter((b) => b.type === "tool_use");
       if (res.stopReason !== "tool_use" || uses.length === 0) {
@@ -144,7 +164,7 @@ export async function runCommand(actor: Actor, raw: CommandInput, deps: Deps = {
         toolCalls++;
         let ok = true, output: unknown = null, error: string | null = null;
         const def = toolAllowed(agent.key, name, !!clientId);
-        if (toolCalls > LIMITS.maxToolCalls) { ok = false; error = "Límite de llamadas a herramientas excedido."; }
+        if (toolCalls > lim.maxToolCalls) { ok = false; error = "Límite de llamadas a herramientas excedido."; }
         else if (!def) { ok = false; error = `La herramienta "${name}" no está disponible para este agente en este contexto.`; }
         else {
           try { output = await def.run({ actor, clientId, runId, agentKey: agent.key }, use.input); }
@@ -153,10 +173,10 @@ export async function runCommand(actor: Actor, raw: CommandInput, deps: Deps = {
         await logCall(actor, runId, clientId, name, use.input, ok, ok ? output : null, error, Date.now() - t0);
         const body = JSON.stringify(ok ? output : { error });
         results.push({ type: "tool_result", tool_use_id: use.id, content: body.length > LIMITS.toolOutputChars ? `${body.slice(0, LIMITS.toolOutputChars)}…(truncado)` : body, ...(ok ? {} : { is_error: true }) });
-        if (toolCalls > LIMITS.maxToolCalls) break;
+        if (toolCalls > lim.maxToolCalls) break;
       }
       messages.push({ role: "user", content: results });
-      if (toolCalls > LIMITS.maxToolCalls) return await fail(runId, clientId, "FAILED", `Se alcanzó el límite de ${LIMITS.maxToolCalls} llamadas a herramientas.`, { steps, inputTokens: inTok, outputTokens: outTok });
+      if (toolCalls > lim.maxToolCalls) return await fail(runId, clientId, "FAILED", `Se alcanzó el límite de ${lim.maxToolCalls} llamadas a herramientas.`, { steps, inputTokens: inTok, outputTokens: outTok });
     }
   } catch (e) {
     const msg = ctl.signal.aborted ? "La ejecución excedió el tiempo máximo." : e instanceof DomainError || e instanceof NotFoundError ? e.message : "La ejecución falló por un error inesperado.";

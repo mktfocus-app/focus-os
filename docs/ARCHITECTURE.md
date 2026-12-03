@@ -60,7 +60,7 @@ Pendiente (Fase 5): 2FA, rate-limit por IP, cifrado de credenciales de integraci
 ## 8. Estado por fase
 - **Fase 1 — hecha:** proyecto, UI, auth, dashboard, clientes (+ marcas, KB, validación de datos), usuarios/roles, proyectos, tareas (Kanban/lista/calendario/agrupaciones, dependencias, historial), BD con migraciones y RLS, 8 clientes, ES/EN.
 - **Fase 2 (implementada):** ver sección «Fase 2 — IA» abajo.
-- **Fase 3:** automatizaciones, aprobaciones de acciones (nivel 1-3 con hash de versión), calendario editorial, portal de clientes, integraciones, Meta Ads.
+- **Fase 3 (parcial):** *hechas* Aprobaciones y Calendario Editorial (ver «Fase 3A» abajo). *Pendientes:* automatizaciones, portal de clientes, integraciones, Meta Ads, biblioteca con carga de archivos.
 - **Fase 4:** finanzas, CRM, control de servicios contratados, reportes, rentabilidad, módulos de booking (FOCUS Entertainment) y Super Star Elite.
 - **Fase 5:** seguridad avanzada, optimización, pruebas E2E en CI, documentación.
 Las secciones del menú de fases futuras abren una página "Módulo programado" sin datos ficticios.
@@ -83,4 +83,14 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - **Trazabilidad:** `agent_runs` y `agent_tool_calls` (con RLS) guardan instrucción, pasos, tokens, entradas/salidas y errores.
 - **Configuración** (`.env.example`): `ANTHROPIC_API_KEY`, `AI_MODEL` (por defecto `claude-opus-5-5`), `AI_ROUTER_MODEL` (`claude-haiku-5-5`), `AI_REFUSAL_FALLBACK`.
 - **Pantallas:** `/comando` (instrucciones e historial), `/comando/[id]` (resultado y herramientas usadas), `/agentes` (estado, pausas, integración), `/contenidos` (revisión y aprobación).
-- **Pendiente:** prueba real con clave; verificación en vivo del Agente 0 requiere permitir los dominios de los clientes en la red; memoria contextual más allá de la base de conocimiento (resúmenes de ejecuciones previas) queda para la siguiente fase.
+- **Pendiente:** prueba real con clave; la búsqueda web del Agente 0 (herramienta `web_search` del proveedor, solo lectura, solo con cliente seleccionado, desactivable con `AI_WEB_SEARCH=0`; Creativo y Community la usan solo como inspiración, con 5 búsquedas máximo y sin afirmar datos del cliente tomados de la web) está implementada y probada con LLM simulado, falta probarla con la API real; todo hallazgo se registra con `propose_kb_update` (siempre PENDIENTE, con URL) y consultas y páginas quedan en `agent_tool_calls`; memoria contextual más allá de la base de conocimiento (resúmenes de ejecuciones previas) queda para la siguiente fase.
+
+
+## Fase 3A — Aprobaciones y Calendario Editorial
+
+- **Aprobaciones** (`/aprobaciones`, `server/modules/approvals`): un contenido solo pasa a APROBADO por una solicitud (`approvals`). Niveles: **1 AUTOMATICO** (briefs/análisis de uso interno, se aprueban solos), **2 REVISION** (copys, guiones, parrillas, propuestas), **3 OBLIGATORIA** (clientes de salud/asesoría: la decisión exige anotar quién hizo la revisión profesional). Rechazar exige motivo.
+- **Huella de versión:** `actionHash` = SHA-256 de (tipo, título, texto). Si el texto cambia —por la UI (`updateContent`) o por fuera— la aprobación pasa a INVALIDADA, el contenido vuelve a borrador y las entradas PROGRAMADAS del calendario regresan a PLANEADO. Aprobar un contenido ya no se puede hacer por atajo (`setContentStatus` rechaza APROBADO).
+- **Decisión humana:** permiso `approvals:decide` (solo ADMIN). Los agentes no tienen herramienta para solicitar ni decidir aprobaciones.
+- **Calendario** (`/calendario`, `server/modules/calendar`): vista mensual por cliente. Estados PLANEADO → PROGRAMADO (exige aprobación vigente del contenido ligado) → PUBLICADO (se marca a mano: aún no hay publicación automática) / CANCELADO. Las ideas sin contenido exigen título. Horas en zona de Monterrey.
+- Migración `phase3_approvals_calendar`; permisos nuevos `approvals:read|decide`, `calendar:read|write` (se sincronizan con el seed en cada arranque).
+- **Siguiente:** herramienta para que el Creativo proponga entradas PLANEADAS (nunca programadas), notificaciones de aprobaciones pendientes y tarjeta «Publicaciones programadas» del dashboard.

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { withTenant } from "../../db/tenant";
 import { assertCan, DomainError, NotFoundError, type Actor } from "../../auth/actor";
 import { recordActivity } from "../audit/service";
+import { invalidateForContentChange } from "../approvals/service";
 
 export const CONTENT_KINDS = ["GUION", "COPY", "PARRILLA", "BRIEF_VIDEO", "BRIEF_DISENO", "ANALISIS", "PROPUESTA", "REPORTE_INTERNO"] as const;
 
@@ -56,12 +57,32 @@ export async function getContent(actor: Actor, id: string) {
   return item;
 }
 
+/** Regresa un contenido a borrador. Aprobarlo ya NO se hace aquí: exige una solicitud en Aprobaciones (huella de versión). */
 export async function setContentStatus(actor: Actor, id: string, status: "BORRADOR" | "APROBADO") {
-  assertCan(actor, "kb:approve"); // aprobar contenido es decisión del administrador
+  assertCan(actor, "kb:approve");
+  if (status === "APROBADO") throw new DomainError("Para aprobar un contenido, solicita y resuelve su aprobación en el módulo Aprobaciones.");
   return withTenant(actor.tenant, async (tx) => {
-    const item = await tx.contentItem.findUnique({ where: { id } });
+    const item = await tx.contentItem.findUnique({ where: { id }, include: { client: true } });
     if (!item) throw new NotFoundError("Contenido no encontrado.");
-    await tx.contentItem.update({ where: { id }, data: { status } });
-    await recordActivity(tx, { actorId: actor.userId, clientId: item.clientId, action: `content.${status.toLowerCase()}`, entityType: "content_item", entityId: id, ip: actor.ip });
+    await invalidateForContentChange(tx, id);
+    await tx.contentItem.update({ where: { id }, data: { status: item.client.requiresProfessionalReview ? "REQUIERE_REVISION_PROFESIONAL" : "BORRADOR" } });
+    await recordActivity(tx, { actorId: actor.userId, clientId: item.clientId, action: "content.reverted", entityType: "content_item", entityId: id, ip: actor.ip });
+  });
+}
+
+const editInput = z.object({ title: z.string().trim().min(3).max(200), body: z.string().trim().min(1).max(60000) });
+
+/** Edita un contenido. Si cambia el texto, las aprobaciones de la versión anterior quedan INVALIDADAS y vuelve a borrador. */
+export async function updateContent(actor: Actor, id: string, raw: unknown) {
+  assertCan(actor, "content:write");
+  const i = editInput.parse(raw);
+  return withTenant(actor.tenant, async (tx) => {
+    const item = await tx.contentItem.findUnique({ where: { id }, include: { client: true } });
+    if (!item) throw new NotFoundError("Contenido no encontrado.");
+    if (item.title === i.title && (item.body ?? "") === i.body) return item;
+    await invalidateForContentChange(tx, id);
+    const updated = await tx.contentItem.update({ where: { id }, data: { title: i.title, body: i.body, status: item.client.requiresProfessionalReview ? "REQUIERE_REVISION_PROFESIONAL" : "BORRADOR" } });
+    await recordActivity(tx, { actorId: actor.userId, clientId: item.clientId, action: "content.edited", entityType: "content_item", entityId: id, ip: actor.ip });
+    return updated;
   });
 }

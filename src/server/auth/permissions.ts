@@ -19,6 +19,10 @@ export const PERMISSIONS = {
   "agents:manage": "Pausar/reanudar agentes y la IA global",
   "content:read": "Ver contenidos generados",
   "content:write": "Crear y editar contenidos",
+  "approvals:read": "Ver solicitudes de aprobación",
+  "approvals:decide": "Aprobar o rechazar solicitudes (acción humana obligatoria)",
+  "calendar:read": "Ver el calendario editorial",
+  "calendar:write": "Planear y programar en el calendario editorial",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;
@@ -26,6 +30,7 @@ export type PermissionKey = keyof typeof PERMISSIONS;
 const staffBase: PermissionKey[] = [
   "app:access", "dashboard:read", "clients:read", "kb:read", "kb:write",
   "projects:read", "tasks:read", "tasks:write", "agents:run", "content:read", "content:write",
+  "approvals:read", "calendar:read", "calendar:write",
 ];
 
 export const ROLES: Record<string, { name: string; allClients: boolean; permissions: PermissionKey[] }> = {

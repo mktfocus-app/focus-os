@@ -159,9 +159,17 @@ export const TOOLS: Record<string, ToolDef> = {
   },
 };
 
+/** Búsqueda web del proveedor (solo lectura; qué agentes la tienen se define en agents.ts). Se desactiva con AI_WEB_SEARCH=0. */
+export const webSearchTool = (maxUses: number): LlmTool => ({ type: "web_search_20250305", name: "web_search", max_uses: maxUses, user_location: { type: "approximate", country: "MX" } });
+export const webSearchEnabled = () => process.env.AI_WEB_SEARCH !== "0";
+
 /** Especificaciones visibles para el modelo: solo las del agente y válidas para el modo (con/sin cliente). */
 export function toolSpecsFor(agent: AgentKey, hasClient: boolean): LlmTool[] {
-  return AGENTS[agent].tools.map((n) => TOOLS[n]).filter((t): t is ToolDef => !!t && (hasClient || !t.needsClient)).map((t) => t.spec);
+  const specs = AGENTS[agent].tools.map((n) => TOOLS[n]).filter((t): t is ToolDef => !!t && (hasClient || !t.needsClient)).map((t) => t.spec);
+  // La búsqueda web solo existe con un cliente seleccionado: sin cliente no hay dónde registrar hallazgos.
+  const web = AGENTS[agent].webSearch;
+  if (web && hasClient && webSearchEnabled()) specs.push(webSearchTool(web.maxUses));
+  return specs;
 }
 
 export function toolAllowed(agent: AgentKey, name: string, hasClient: boolean): ToolDef | null {
