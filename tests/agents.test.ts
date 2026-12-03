@@ -5,6 +5,8 @@ import { runCommand, LIMITS, getRun } from "@/server/ai/orchestrator";
 import { setAiPaused } from "@/server/ai/settings";
 import type { LlmClient, LlmRequest, LlmResponse } from "@/server/ai/llm";
 import { createProject } from "@/server/modules/projects/service";
+import { createContentItem } from "@/server/modules/content/service";
+import { decideApproval, requestContentApproval } from "@/server/modules/approvals/service";
 import { NotFoundError } from "@/server/auth/actor";
 import { actorFor, adminUserId, clientId } from "./helpers";
 
@@ -24,7 +26,9 @@ const done = (text: string) => res([{ type: "text", text }], "end_turn");
 async function cleanup() {
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('app.is_admin', 'on', true)`;
-    await tx.contentItem.deleteMany({ where: { agentKey: { not: null } } });
+    await tx.contentCalendar.deleteMany({});
+    await tx.approval.deleteMany({});
+    await tx.contentItem.deleteMany({ where: { OR: [{ agentKey: { not: null } }, { title: { startsWith: "TEST" } }] } });
     await tx.kbEntry.deleteMany({ where: { source: { startsWith: "Propuesta de" } } });
     await tx.task.deleteMany({}); await tx.project.deleteMany({});
     await tx.agentRun.deleteMany({});
@@ -159,6 +163,31 @@ describe("orquestador", () => {
     const rows = await withTenant(a.tenant, (tx) => tx.kbEntry.findMany({ where: { clientId: bal, source: { startsWith: "Propuesta de" } } }));
     expect(rows).toHaveLength(1);
     expect(rows[0]!.status).toBe("PENDIENTE_APROBACION");
+  });
+
+  it("Creativo y Community proponen entradas de calendario que SIEMPRE quedan PLANEADAS, aunque el contenido ya esté aprobado", async () => {
+    const a = await admin();
+    const pf = await clientId("power-flag-elite");
+    const item = await createContentItem(a, { clientId: pf, kind: "COPY", title: "TEST copy aprobado", body: "Texto aprobado" });
+    await decideApproval(a, (await requestContentApproval(a, item.id)).id, { decision: "APROBADA" });
+    for (const agentKey of ["creativo", "community"] as const) {
+      const { llm } = scripted([
+        use("t1", "propose_calendar_entry", { platform: "INSTAGRAM", scheduled_at: "2026-12-20T10:00", content_id: item.id, notes: "Jornada 5" }),
+        use("t2", "propose_calendar_entry", { platform: "TIKTOK", scheduled_at: "2026-12-21T18:30", title: "Idea: reel de entrenamiento" }),
+        use("t3", "list_calendar", { month: "2026-12" }),
+        done("Parrilla propuesta."),
+      ]);
+      const r = await runCommand(a, { instruction: "Propón la parrilla de diciembre", clientId: pf, agentKey }, { llm });
+      expect(r.status).toBe("COMPLETED");
+      const rows = await withTenant(a.tenant, (tx) => tx.contentCalendar.findMany({ where: { clientId: pf, notes: { startsWith: "Propuesto por" } } }));
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      expect(rows.every((e) => e.status === "PLANEADO")).toBe(true);
+      await withTenant(a.tenant, (tx) => tx.contentCalendar.deleteMany({}));
+    }
+    // Producción y Administrativo no tienen la herramienta
+    const { llm } = scripted([use("t1", "propose_calendar_entry", { platform: "INSTAGRAM", scheduled_at: "2026-12-20T10:00", title: "x y z" }), done("ok")]);
+    const r2 = await runCommand(a, { instruction: "Programa algo en el calendario", clientId: pf, agentKey: "produccion" }, { llm });
+    expect((await getRun(a, r2.runId)).toolCalls[0]!.error).toMatch(/no está disponible/);
   });
 
   it("sin ANTHROPIC_API_KEY queda BLOQUEADA y no simula nada", async () => {

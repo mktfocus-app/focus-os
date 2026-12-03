@@ -1,4 +1,5 @@
 import { requireActor } from "@/server/auth/guard";
+import { pendingApprovalsCount } from "@/server/modules/approvals/service";
 import { Sidebar } from "@/components/layout/sidebar";
 import { GlobalSearch } from "@/components/layout/global-search";
 import { LanguageToggle, ThemeToggle } from "@/components/layout/toggles";
@@ -9,9 +10,10 @@ import { LogOut } from "lucide-react";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireActor();
   const { t } = await getT();
+  const approvals = actor.permissions.has("approvals:read") ? await pendingApprovalsCount(actor) : 0;
   return (
     <div className="flex min-h-dvh">
-      <Sidebar permissions={[...actor.permissions]} />
+      <Sidebar permissions={[...actor.permissions]} badges={{ approvals }} />
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 pl-14 backdrop-blur lg:px-8 lg:pl-8">
           <GlobalSearch />

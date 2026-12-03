@@ -93,4 +93,6 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - **Decisión humana:** permiso `approvals:decide` (solo ADMIN). Los agentes no tienen herramienta para solicitar ni decidir aprobaciones.
 - **Calendario** (`/calendario`, `server/modules/calendar`): vista mensual por cliente. Estados PLANEADO → PROGRAMADO (exige aprobación vigente del contenido ligado) → PUBLICADO (se marca a mano: aún no hay publicación automática) / CANCELADO. Las ideas sin contenido exigen título. Horas en zona de Monterrey.
 - Migración `phase3_approvals_calendar`; permisos nuevos `approvals:read|decide`, `calendar:read|write` (se sincronizan con el seed en cada arranque).
-- **Siguiente:** herramienta para que el Creativo proponga entradas PLANEADAS (nunca programadas), notificaciones de aprobaciones pendientes y tarjeta «Publicaciones programadas» del dashboard.
+- **Agentes y calendario:** Creativo y Community tienen `list_calendar` y `propose_calendar_entry`. Lo que proponen **siempre nace PLANEADO** (`forcePlanned`), aunque el contenido ligado ya esté aprobado; un humano lo programa. Producción y Administrativo no tienen estas herramientas.
+- **Avisos:** insignia con el número de aprobaciones pendientes en el menú «Aprobaciones»; el dashboard muestra por cliente aprobaciones pendientes, contenidos en producción (borrador/revisión) y publicaciones programadas a futuro.
+- **Siguiente:** Integraciones (Meta, Instagram, TikTok) para publicar y traer métricas reales.

@@ -107,8 +107,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <Row label={t("dash.approvals")} value={<Badge tone={c.pendingValidations ? "warn" : "ok"}>{c.pendingValidations}</Badge>} />
                   <Row label={t("dash.nextDeliveries")} value={<span className="inline-flex items-center gap-1"><CalendarClock size={14} className="text-muted" />{c.upcomingDeliveries}</span>} />
                   <Row label={t("dash.services")} value={c.contractedServices ? String(c.contractedServices) : <span className="text-warn">{t("dash.servicesPending")}</span>} />
-                  <Row label={t("dash.inProduction")} value={<NA />} />
-                  <Row label={t("dash.scheduled")} value={<NA />} />
+                  <Row label={t("dash.pendingApprovals")} value={<Badge tone={c.pendingApprovals ? "warn" : "ok"}>{c.pendingApprovals}</Badge>} />
+                  <Row label={t("dash.inProduction")} value={c.contentInProduction} />
+                  <Row label={t("dash.scheduled")} value={c.scheduledPosts} />
                   <Row label={t("dash.campaigns")} value={<NA />} />
                   <Row label={t("dash.lastReport")} value={<NA />} />
                 </CardBody>

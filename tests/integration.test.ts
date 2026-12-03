@@ -129,7 +129,8 @@ describe("tareas y proyectos", () => {
     const cards = await dashboardCards(admin, { clientId: cid });
     expect(cards).toHaveLength(1);
     expect(cards[0]!.activeProjects).toBeGreaterThanOrEqual(1);
-    expect(cards[0]!.contentInProduction).toBeNull(); // no se inventan métricas de módulos futuros
+    expect(cards[0]!.contentInProduction).toBe(0); // contenidos: ya existe el módulo, sin datos = 0
+    expect(cards[0]!.activeCampaigns).toBeNull(); // no se inventan métricas de módulos futuros (campañas)
 
     await withTenant(admin.tenant, async (tx) => { await tx.task.deleteMany({ where: { clientId: cid } }); await tx.project.delete({ where: { id: proj.id } }); });
   });

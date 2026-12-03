@@ -5,6 +5,7 @@ import { createContentItem, setContentStatus, updateContent } from "@/server/mod
 import { approvalLevelFor, contentHash, decideApproval, listApprovals, requestContentApproval } from "@/server/modules/approvals/service";
 import { createCalendarEntry, listCalendar, setCalendarStatus } from "@/server/modules/calendar/service";
 import { ForbiddenError, NotFoundError } from "@/server/auth/actor";
+import { dashboardCards } from "@/server/modules/dashboard/service";
 import { actorFor, adminUserId, clientId } from "./helpers";
 
 const admin = async () => actorFor("ADMIN", [], await adminUserId());
@@ -155,5 +156,20 @@ describe("calendario editorial", () => {
     const other = actorFor("COMMUNITY", [await clientId("balanc")], await adminUserId());
     expect(await listCalendar(other, { month: "2026-12" })).toHaveLength(0);
     await expect(createCalendarEntry(other, { clientId: pf, platform: "FACEBOOK", scheduledAt: WHEN, title: "No debería" })).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("dashboard", () => {
+  it("cuenta aprobaciones pendientes, contenidos en producción y publicaciones programadas por cliente", async () => {
+    const a = await admin();
+    const pf = await clientId("power-flag-elite");
+    const row = async () => (await dashboardCards(a, { clientId: pf }))[0]!;
+    const c = await mk("power-flag-elite");
+    expect(await row()).toMatchObject({ contentInProduction: 1, pendingApprovals: 0, scheduledPosts: 0 });
+    const ap = await requestContentApproval(a, c.id);
+    expect(await row()).toMatchObject({ pendingApprovals: 1 });
+    await decideApproval(a, ap.id, { decision: "APROBADA" });
+    await createCalendarEntry(a, { clientId: pf, platform: "INSTAGRAM", scheduledAt: "2999-01-01T10:00:00-06:00", contentItemId: c.id });
+    expect(await row()).toMatchObject({ contentInProduction: 0, pendingApprovals: 0, scheduledPosts: 1 });
   });
 });

@@ -26,7 +26,8 @@ const entryInput = z.object({
   contentItemId: z.uuid().nullish().or(z.literal("")),
 });
 
-export async function createCalendarEntry(actor: Actor, raw: unknown) {
+/** `forcePlanned`: las entradas propuestas por agentes NUNCA nacen programadas; un humano debe programarlas. */
+export async function createCalendarEntry(actor: Actor, raw: unknown, opts: { forcePlanned?: boolean } = {}) {
   assertCan(actor, "calendar:write");
   const i = entryInput.parse(raw);
   const contentId = i.contentItemId || null;
@@ -38,7 +39,7 @@ export async function createCalendarEntry(actor: Actor, raw: unknown) {
     if (contentId) {
       const item = await tx.contentItem.findFirst({ where: { id: contentId, clientId: i.clientId } });
       if (!item) throw new DomainError("El contenido no pertenece al cliente.");
-      if (await hasCurrentApproval(tx, item)) status = "PROGRAMADO"; // solo piezas con aprobación vigente quedan programadas
+      if (!opts.forcePlanned && (await hasCurrentApproval(tx, item))) status = "PROGRAMADO"; // solo piezas con aprobación vigente quedan programadas
     }
     const e = await tx.contentCalendar.create({
       data: { clientId: i.clientId, brandId: i.brandId || null, platform: i.platform, scheduledAt: new Date(i.scheduledAt), title: i.title || null, notes: i.notes || null, contentItemId: contentId, status },
