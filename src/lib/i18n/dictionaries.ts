@@ -99,8 +99,8 @@ export const es = {
   "social.confirm": "Confirmar", "social.reject": "Rechazar", "social.delete": "Eliminar", "social.none": "Aún no hay cuentas registradas con este filtro.", "social.accounts": "cuenta(s)",
   "social.source": "Fuente", "social.view": "ver página",
   "social.status.PENDIENTE": "Pendiente", "social.status.CONFIRMADA": "Confirmada", "social.status.RECHAZADA": "Rechazada",
-  "social.researchTitle": "Buscar en internet con el Agente 0", "social.researchBody": "El Agente 0 busca las redes oficiales del cliente y los datos que faltan de su expediente. Todo lo que encuentre queda PENDIENTE con su fuente y su enlace para que lo verifiques. Puede tardar unos minutos.",
-  "social.research": "Buscar redes y datos",
+  "social.researchTitle": "Buscar en internet con el Agente 0", "social.researchBody": "El Agente 0 parte de las cuentas ya confirmadas y busca en internet los datos que faltan del expediente. Todo lo que encuentre queda PENDIENTE con su fuente y su enlace para que lo verifiques. Puede tardar unos minutos.",
+  "social.research": "Buscar datos faltantes",
   "social.connectTitle": "Conexión con las redes (Meta, TikTok…)", "social.connectBody": "Aún no están conectadas: por ahora FOCUS OS no publica ni trae métricas de las redes. Esta lista es el inventario sobre el cual se conectarán, cuenta por cuenta, en la siguiente etapa.",
 } as const;
 
@@ -206,8 +206,8 @@ export const en: Record<DictKey, string> = {
   "social.confirm": "Confirm", "social.reject": "Reject", "social.delete": "Delete", "social.none": "No accounts registered with this filter yet.", "social.accounts": "account(s)",
   "social.source": "Source", "social.view": "view page",
   "social.status.PENDIENTE": "Pending", "social.status.CONFIRMADA": "Confirmed", "social.status.RECHAZADA": "Rejected",
-  "social.researchTitle": "Search the internet with Agent 0", "social.researchBody": "Agent 0 looks for the client's official networks and the missing data in their file. Everything it finds stays PENDING with its source and link for you to verify. It may take a few minutes.",
-  "social.research": "Search networks and data",
+  "social.researchTitle": "Search the internet with Agent 0", "social.researchBody": "Agent 0 starts from the confirmed accounts and searches the internet for the missing data in the client's file. Everything it finds stays PENDING with its source and link for you to verify. It may take a few minutes.",
+  "social.research": "Search missing data",
   "social.connectTitle": "Connecting the networks (Meta, TikTok…)", "social.connectBody": "They are not connected yet: for now FOCUS OS does not publish or pull metrics from the networks. This list is the inventory they will be connected from, account by account, in the next stage.",
 };
 

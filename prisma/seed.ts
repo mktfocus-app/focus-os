@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import { PERMISSIONS, ROLES } from "../src/server/auth/permissions";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../src/server/auth/password";
 import { SEED_CLIENTS } from "./seed-data";
+import { SEED_SOCIAL, SOCIAL_SOURCE } from "./seed-data/social";
 import { AGENT_LIST } from "../src/server/ai/agents";
 
 // El seed usa el rol propietario (DIRECT_URL) y fija contexto no restringido en cada transacción.
@@ -77,6 +78,25 @@ async function main() {
       const pend = c.entries.filter((e) => e.status === "PENDIENTE_APROBACION").length;
       console.log(`+ ${c.tradeName}: ${c.entries.length} datos (${pend} pendientes de validación)`);
     }, { timeout: 60000 });
+  }
+
+  // 5) Cuentas sociales proporcionadas por FOCUS (idempotente: solo crea las que faltan, no pisa ediciones)
+  for (const a of SEED_SOCIAL) {
+    await db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.is_admin', 'on', true)`;
+      const client = await tx.client.findUnique({ where: { slug: a.client } });
+      if (!client) { console.log(`! Cuenta ${a.platform} ${a.handle}: no existe el cliente ${a.client}`); return; }
+      const handle = a.handle.toLowerCase();
+      const found = await tx.socialAccount.findUnique({ where: { clientId_platform_handle: { clientId: client.id, platform: a.platform, handle } } });
+      if (found) return;
+      await tx.socialAccount.create({
+        data: {
+          clientId: client.id, platform: a.platform, handle, label: a.label, notes: a.notes ?? null, source: SOCIAL_SOURCE, status: "CONFIRMADA", approvedAt: new Date(),
+          url: a.platform === "INSTAGRAM" ? `https://www.instagram.com/${handle}/` : null,
+        },
+      });
+      console.log(`+ Cuenta ${a.platform} @${handle} → ${client.tradeName}`);
+    });
   }
 }
 

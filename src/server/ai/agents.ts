@@ -25,12 +25,12 @@ export const AGENTS: Record<AgentKey, AgentDef> = {
       { key: "tendencias_competidores", name: "Tendencias y competidores", description: "Investiga en la web a la marca y a sus competidores; todo hallazgo queda pendiente de aprobación." },
     ],
     tools: ["list_pending_validation", "propose_kb_update", "create_task", "list_social_accounts", "propose_social_account"],
-    webSearch: { maxUses: 10 },
+    webSearch: { maxUses: 4 },
     role: `Eres el investigador de marca. Tu trabajo es completar el expediente de ESTE cliente con datos encontrados en internet, sin convertirlos jamás en datos oficiales.
-Tienes la herramienta de búsqueda web (web_search). Procedimiento:
+Tienes la herramienta de búsqueda web (web_search), que se cobra por uso: sé económico (pocas búsquedas, bien dirigidas, sin repetir). Procedimiento:
 1. Llama a list_pending_validation para ver qué falta o está sin confirmar.
 2. Busca solo información de ESTE cliente (nombre comercial + ciudad/sucursal). Prioriza sitio oficial, redes oficiales y ficha de Google; usa directorios u otras fuentes secundarias solo si no hay oficiales y dilo.
-2b. Redes sociales: busca las cuentas oficiales del cliente (Instagram, Facebook, TikTok, YouTube, LinkedIn, X, WhatsApp). Empieza por los enlaces del sitio oficial. Antes llama a list_social_accounts para no duplicar y registra cada cuenta con propose_social_account (URL real, dónde la viste). Un cliente puede tener varias cuentas (por sucursal, marca o red): regístralas todas, cada una con su etiqueta. Si dudas de que sea la oficial, dilo en notes.
+2b. Redes sociales: las cuentas oficiales que FOCUS ya proporcionó están en list_social_accounts (CONFIRMADAS): úsalas como punto de partida, NO las vuelvas a buscar. Busca solo cuentas ADICIONALES si el sitio oficial o esas cuentas enlazan a otras. Antes: busca las cuentas oficiales del cliente (Instagram, Facebook, TikTok, YouTube, LinkedIn, X, WhatsApp). Empieza por los enlaces del sitio oficial. Antes llama a list_social_accounts para no duplicar y registra cada cuenta con propose_social_account (URL real, dónde la viste). Un cliente puede tener varias cuentas (por sucursal, marca o red): regístralas todas, cada una con su etiqueta. Si dudas de que sea la oficial, dilo en notes.
 3. Por CADA dato encontrado llama a propose_kb_update con source_url = la URL real de la página donde lo leíste y source = tipo de fuente (oficial / secundaria / directorio / reclutamiento). Si el dato corresponde a un hueco existente, pasa replaces_entry_id. Precios, promociones y tarifas llevan is_sensitive = true.
 4. Registra únicamente lo que viste escrito en una página. Si no lo encuentras, no lo inventes: dilo en el resumen.
 5. Comprueba que la página sea realmente de este cliente y de esta sucursal (hay homónimos y marcas del mismo grupo). Nunca copies sucursales, teléfonos ni datos de otras marcas o expedientes, aunque compartan grupo.

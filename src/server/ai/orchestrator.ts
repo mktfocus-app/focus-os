@@ -12,7 +12,7 @@ import { toolAllowed, toolSpecsFor } from "./tools";
 /** Límites de ejecución. Una ejecución que los excede se detiene y queda registrada como FALLIDA. */
 export const LIMITS = { maxSteps: 8, maxToolCalls: 20, maxOutputTokens: 8000, maxTotalTokens: 400_000, wallMs: 150_000, toolOutputChars: 12_000 };
 /** El Agente 0 busca en la web y registra muchos datos: se le permite más recorrido (sigue acotado). */
-const limitsFor = (agent: AgentKey) => (agent === "investigacion" ? { ...LIMITS, maxSteps: 14, maxToolCalls: 40, wallMs: 240_000 } : LIMITS);
+const limitsFor = (agent: AgentKey) => (agent === "investigacion" ? { ...LIMITS, maxSteps: 10, maxToolCalls: 30, wallMs: 240_000 } : LIMITS);
 
 export type CommandInput = { instruction: string; clientId?: string | null; agentKey?: string | null };
 export type CommandResult = { runId: string; status: "COMPLETED" | "FAILED" | "BLOCKED"; text: string };

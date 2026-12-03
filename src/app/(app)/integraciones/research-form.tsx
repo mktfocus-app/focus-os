@@ -4,7 +4,7 @@ import { Field, Select } from "@/components/ui/form";
 import { runCommandAction } from "@/app/actions/ai";
 import { useT } from "@/lib/i18n/client";
 
-const INSTRUCTION = "Busca en internet las redes sociales oficiales de este cliente (Instagram, Facebook, TikTok, YouTube, LinkedIn, X, WhatsApp) y regístralas con propose_social_account, con su URL y la fuente donde las viste; un cliente puede tener varias cuentas. Después completa con propose_kb_update los datos que faltan del expediente (sucursales, direcciones, teléfonos, horarios y servicios), cada uno con su fuente y URL. Precios y promociones solo si los ves publicados y márcalos como sensibles. Si algo no lo encuentras, dilo; no inventes nada. No uses datos de otros clientes ni de otras marcas del mismo grupo.";
+const INSTRUCTION = "Completa el expediente de este cliente con información encontrada en internet, de forma económica (pocas búsquedas). Parte de sus cuentas sociales ya confirmadas (list_social_accounts) y de su sitio oficial si lo hay: busca sucursales, direcciones, teléfonos, horarios y servicios, y regístralos con propose_kb_update, cada uno con su fuente y URL. Si encuentras cuentas sociales adicionales enlazadas desde fuentes oficiales, regístralas con propose_social_account. Precios y promociones solo si los ves publicados, marcados como sensibles. Si algo no lo encuentras, dilo; no inventes nada. No uses datos de otros clientes ni de otras marcas del mismo grupo.";
 
 export function ResearchForm({ clients }: { clients: { id: string; tradeName: string }[] }) {
   const { t } = useT();
