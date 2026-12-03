@@ -14,7 +14,9 @@ async function main() {
   const exists = await db.$queryRaw<{ n: number }[]>`SELECT 1 AS n FROM pg_roles WHERE rolname = 'focus_app'`;
   const verb = exists.length ? "ALTER" : "CREATE";
   await db.$executeRawUnsafe(`${verb} ROLE focus_app LOGIN PASSWORD '${pwd}' NOSUPERUSER NOBYPASSRLS`);
-  const [{ current_database }] = await db.$queryRaw<{ current_database: string }[]>`SELECT current_database()`;
+  const dbRows = await db.$queryRaw<{ current_database: string }[]>`SELECT current_database()`;
+  const current_database = dbRows[0]?.current_database;
+  if (!current_database) throw new Error("No se pudo determinar la base de datos actual.");
   await db.$executeRawUnsafe(`GRANT CONNECT ON DATABASE "${current_database}" TO focus_app`);
   await db.$disconnect();
   console.log(`[deploy-init] rol focus_app ${exists.length ? "actualizado" : "creado"} en ${current_database}`);
