@@ -10,7 +10,10 @@ export class AiNotConfiguredError extends Error {
 
 export type LlmBlock = { type: string; [k: string]: unknown };
 export type LlmMessage = { role: "user" | "assistant"; content: string | LlmBlock[] };
-export type LlmTool = { name: string; description: string; input_schema: Record<string, unknown> };
+export type LlmFnTool = { name: string; description: string; input_schema: Record<string, unknown> };
+/** Herramienta que ejecuta el propio proveedor (p. ej. búsqueda web). El modelo la usa sin pasar por nuestras herramientas. */
+export type LlmServerTool = { type: string; name: string; [k: string]: unknown };
+export type LlmTool = LlmFnTool | LlmServerTool;
 export type LlmRequest = {
   model: string; system: string; messages: LlmMessage[]; tools?: LlmTool[]; maxTokens: number; signal?: AbortSignal;
 };
