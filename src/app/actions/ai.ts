@@ -13,7 +13,7 @@ export async function runCommandAction(_: ActionState, fd: FormData): Promise<Ac
   return safe(async () => {
     const actor = await requireActor();
     const r = await runCommand(actor, { instruction: String(fd.get("instruction") ?? ""), clientId: String(fd.get("clientId") ?? "") || null, agentKey: String(fd.get("agentKey") ?? "") || null });
-    revalidatePath("/comando"); revalidatePath("/contenidos"); revalidatePath("/tareas");
+    revalidatePath("/comando"); revalidatePath("/contenidos"); revalidatePath("/tareas"); revalidatePath("/integraciones"); revalidatePath("/clientes");
     if (r.status !== "COMPLETED") throw new DomainError(r.text);
     return "Instrucción ejecutada.";
   });

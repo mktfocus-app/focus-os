@@ -7,6 +7,7 @@ import { listProjects } from "../modules/projects/service";
 import { CONTENT_KINDS, createContentItem, listContent } from "../modules/content/service";
 import { createKbEntry, pendingValidation } from "../modules/kb/service";
 import { PLATFORMS, createCalendarEntry, listCalendar } from "../modules/calendar/service";
+import { SOCIAL_PLATFORMS, createSocialAccount, listSocialAccounts } from "../modules/social/service";
 import { dashboardCards } from "../modules/dashboard/service";
 import { CATEGORIES } from "../modules/kb/schemas";
 import type { LlmTool } from "./llm";
@@ -190,6 +191,40 @@ export const TOOLS: Record<string, ToolDef> = {
         notes: `Propuesto por ${AGENTS[ctx.agentKey].name}${i.notes ? `. ${i.notes}` : ""}`.slice(0, 2000),
       }, { forcePlanned: true });
       return { id: e.id, estado: e.status, nota: "Quedó PLANEADA. Un humano debe aprobar el contenido y programarla." };
+    },
+  },
+  list_social_accounts: {
+    needsClient: true,
+    spec: { name: "list_social_accounts", description: "Lista las cuentas sociales ya registradas del cliente actual (confirmadas, pendientes y rechazadas). Úsala antes de proponer una nueva para no duplicar.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+    async run(ctx) {
+      const rows = await listSocialAccounts(ctx.actor, { clientId: need(ctx) });
+      return rows.map((a) => ({ id: a.id, plataforma: a.platform, usuario: a.handle, enlace: a.url, etiqueta: a.label, marca: a.brand?.name ?? null, estado: a.status }));
+    },
+  },
+  propose_social_account: {
+    needsClient: true,
+    spec: {
+      name: "propose_social_account",
+      description: "Propone una cuenta de red social del cliente actual encontrada en internet. SIEMPRE queda PENDIENTE: un humano decide si es la cuenta oficial. Un cliente puede tener varias cuentas (por sucursal, marca o red). No propongas cuentas que no hayas visto en una página oficial o enlazada desde ella.",
+      input_schema: {
+        type: "object",
+        properties: {
+          platform: { type: "string", enum: [...SOCIAL_PLATFORMS] },
+          handle: { type: "string", description: "Usuario de la cuenta, sin @" },
+          url: { type: "string", description: "Enlace directo a la cuenta" },
+          label: { type: "string", description: "Opcional: a qué corresponde (p. ej. 'Sucursal Saltillo', 'Cuenta principal')" },
+          source: { type: "string", description: "Dónde la viste (sitio oficial, enlace en otra red, directorio…)" },
+          source_url: { type: "string", description: "URL de la página donde la encontraste" },
+          notes: { type: "string", description: "Opcional: dudas o señales de que sea (o no) la cuenta oficial" },
+        },
+        required: ["platform", "handle", "url", "source"], additionalProperties: false,
+      },
+    },
+    async run(ctx, input) {
+      const i = z.object({ platform: z.enum(SOCIAL_PLATFORMS), handle: z.string(), url: z.string(), label: z.string().optional(), source: z.string(), source_url: z.string().optional(), notes: z.string().optional() }).parse(input);
+      const a = await createSocialAccount(ctx.actor, { clientId: need(ctx), platform: i.platform, handle: i.handle, url: i.url, label: i.label, notes: i.notes },
+        { forcePending: true, source: `Propuesta de ${AGENTS[ctx.agentKey].name}: ${i.source}`.slice(0, 300), sourceUrl: i.source_url?.startsWith("http") ? i.source_url : undefined });
+      return { id: a.id, estado: a.status, nota: "Registrada como PENDIENTE: un humano debe confirmarla." };
     },
   },
   clients_overview: {

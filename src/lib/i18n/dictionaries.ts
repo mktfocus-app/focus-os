@@ -93,6 +93,15 @@ export const es = {
   "calendar.status.PLANEADO": "Planeado", "calendar.status.PROGRAMADO": "Programado", "calendar.status.PUBLICADO": "Publicado", "calendar.status.CANCELADO": "Cancelado",
   "calendar.manualNote": "FOCUS OS aún no publica en redes: «Publicado» se marca a mano cuando alguien publica. La publicación automática llegará con las integraciones.",
   "dash.pendingApprovals": "Aprobaciones pendientes",
+  "social.title": "Integraciones y cuentas sociales", "social.subtitle": "Inventario de las redes de cada cliente (una o muchas). Lo que proponen los agentes queda pendiente hasta que alguien lo confirme.",
+  "social.add": "Agregar cuenta", "social.platform": "Red", "social.handle": "Usuario", "social.handleHint": "Sin @. Puedes pegar el enlace y se extrae el usuario.",
+  "social.url": "Enlace", "social.label": "Etiqueta", "social.labelHint": "Sucursal Saltillo, cuenta principal…", "social.brand": "Unidad de marca", "social.managedBy": "Administra",
+  "social.confirm": "Confirmar", "social.reject": "Rechazar", "social.delete": "Eliminar", "social.none": "Aún no hay cuentas registradas con este filtro.", "social.accounts": "cuenta(s)",
+  "social.source": "Fuente", "social.view": "ver página",
+  "social.status.PENDIENTE": "Pendiente", "social.status.CONFIRMADA": "Confirmada", "social.status.RECHAZADA": "Rechazada",
+  "social.researchTitle": "Buscar en internet con el Agente 0", "social.researchBody": "El Agente 0 busca las redes oficiales del cliente y los datos que faltan de su expediente. Todo lo que encuentre queda PENDIENTE con su fuente y su enlace para que lo verifiques. Puede tardar unos minutos.",
+  "social.research": "Buscar redes y datos",
+  "social.connectTitle": "Conexión con las redes (Meta, TikTok…)", "social.connectBody": "Aún no están conectadas: por ahora FOCUS OS no publica ni trae métricas de las redes. Esta lista es el inventario sobre el cual se conectarán, cuenta por cuenta, en la siguiente etapa.",
 } as const;
 
 export type DictKey = keyof typeof es;
@@ -191,6 +200,15 @@ export const en: Record<DictKey, string> = {
   "calendar.status.PLANEADO": "Planned", "calendar.status.PROGRAMADO": "Scheduled", "calendar.status.PUBLICADO": "Published", "calendar.status.CANCELADO": "Cancelled",
   "calendar.manualNote": "FOCUS OS does not post to social networks yet: “Published” is marked by hand when someone posts. Automatic publishing will come with integrations.",
   "dash.pendingApprovals": "Pending approvals",
+  "social.title": "Integrations and social accounts", "social.subtitle": "Inventory of each client's networks (one or many). Whatever agents propose stays pending until someone confirms it.",
+  "social.add": "Add account", "social.platform": "Network", "social.handle": "Username", "social.handleHint": "Without @. You can paste the link and the username is extracted.",
+  "social.url": "Link", "social.label": "Label", "social.labelHint": "Saltillo branch, main account…", "social.brand": "Brand unit", "social.managedBy": "Managed by",
+  "social.confirm": "Confirm", "social.reject": "Reject", "social.delete": "Delete", "social.none": "No accounts registered with this filter yet.", "social.accounts": "account(s)",
+  "social.source": "Source", "social.view": "view page",
+  "social.status.PENDIENTE": "Pending", "social.status.CONFIRMADA": "Confirmed", "social.status.RECHAZADA": "Rejected",
+  "social.researchTitle": "Search the internet with Agent 0", "social.researchBody": "Agent 0 looks for the client's official networks and the missing data in their file. Everything it finds stays PENDING with its source and link for you to verify. It may take a few minutes.",
+  "social.research": "Search networks and data",
+  "social.connectTitle": "Connecting the networks (Meta, TikTok…)", "social.connectBody": "They are not connected yet: for now FOCUS OS does not publish or pull metrics from the networks. This list is the inventory they will be connected from, account by account, in the next stage.",
 };
 
 export const LOCALES = ["es", "en"] as const;

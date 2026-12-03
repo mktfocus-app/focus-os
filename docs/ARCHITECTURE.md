@@ -95,4 +95,12 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - Migración `phase3_approvals_calendar`; permisos nuevos `approvals:read|decide`, `calendar:read|write` (se sincronizan con el seed en cada arranque).
 - **Agentes y calendario:** Creativo y Community tienen `list_calendar` y `propose_calendar_entry`. Lo que proponen **siempre nace PLANEADO** (`forcePlanned`), aunque el contenido ligado ya esté aprobado; un humano lo programa. Producción y Administrativo no tienen estas herramientas.
 - **Avisos:** insignia con el número de aprobaciones pendientes en el menú «Aprobaciones»; el dashboard muestra por cliente aprobaciones pendientes, contenidos en producción (borrador/revisión) y publicaciones programadas a futuro.
-- **Siguiente:** Integraciones (Meta, Instagram, TikTok) para publicar y traer métricas reales.
+
+## Fase 3B — Cuentas sociales (etapa A de Integraciones)
+
+- `/integraciones` + `server/modules/social`: inventario de cuentas por cliente, **una o muchas** (por red, sucursal o marca). Campos: red, usuario, enlace, etiqueta, unidad de marca, quién la administra, fuente y notas. Se puede pegar el enlace completo y se extrae el usuario. Duplicados (misma red + usuario, sin importar @ o mayúsculas) se rechazan.
+- **Estados:** PENDIENTE / CONFIRMADA / RECHAZADA. Quien tiene `social:approve` (ADMIN) crea cuentas ya CONFIRMADAS y decide; el resto, y todo agente, solo propone (PENDIENTE).
+- **Agente 0 con internet:** herramientas `list_social_accounts` y `propose_social_account` (siempre PENDIENTE, con URL de la fuente). Botón «Buscar redes y datos» en Integraciones lanza al Agente 0 sobre un cliente: busca sus redes y completa el expediente (cada dato con fuente y URL). Los demás agentes no pueden proponer cuentas.
+- El contexto de los agentes lista las cuentas CONFIRMADAS (las que sirven para publicar) y marca las pendientes como no oficiales.
+- **Todavía NO hay conexión por API** (Meta/TikTok): no se publica ni se traen métricas. Esa es la etapa B/C: requiere app de Meta for Developers, permisos y revisión de Meta, y guardar tokens cifrados (AES-256-GCM).
+- Migración `social_accounts_registry`; permisos nuevos `social:read|write|approve`.
