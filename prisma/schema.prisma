@@ -846,6 +846,10 @@ model AutomationRule {
   condition  Json?
   action     Json
   isActive   Boolean  @default(true)
+  // Fase 3C: quién la creó (la ejecución actúa con sus permisos acotados) y cuándo
+  description String?
+  createdById String?  @db.Uuid
+  createdAt  DateTime @default(now())
   executions AutomationExecution[]
 
   @@map("automation_rules")
@@ -861,9 +865,12 @@ model AutomationExecution {
   attempts       Int             @default(0)
   startedAt      DateTime?
   finishedAt     DateTime?
+  createdAt      DateTime        @default(now())
   logs           ExecutionLog[]
 
   @@unique([ruleId, eventId])
+  @@index([ruleId, createdAt])
+  @@index([createdAt])
   @@map("automation_executions")
 }
 

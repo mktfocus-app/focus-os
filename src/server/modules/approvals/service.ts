@@ -4,6 +4,8 @@ import type { ApprovalLevel, Prisma } from "@prisma/client";
 import { withTenant } from "../../db/tenant";
 import { assertCan, DomainError, NotFoundError, type Actor } from "../../auth/actor";
 import { recordActivity } from "../audit/service";
+import { emitEvent } from "../automations/engine";
+import type { AutomationEvent } from "../automations/definitions";
 
 type Tx = Prisma.TransactionClient;
 
@@ -31,7 +33,8 @@ const baseStatus = (requiresReview: boolean) => (requiresReview ? "REQUIERE_REVI
 /** Solicita la aprobación de un contenido (la hace un humano con permiso de escritura; los agentes no tienen esta herramienta). */
 export async function requestContentApproval(actor: Actor, contentItemId: string) {
   assertCan(actor, "content:write");
-  return withTenant(actor.tenant, async (tx) => {
+  const events: AutomationEvent[] = [];
+  const ap = await withTenant(actor.tenant, async (tx) => {
     const item = await tx.contentItem.findUnique({ where: { id: contentItemId }, include: { client: true } });
     if (!item) throw new NotFoundError("Contenido no encontrado.");
     if (!item.body?.trim()) throw new DomainError("El contenido está vacío.");
@@ -53,8 +56,12 @@ export async function requestContentApproval(actor: Actor, contentItemId: string
     });
     if (auto) await tx.contentItem.update({ where: { id: contentItemId }, data: { status: "APROBADO" } });
     await recordActivity(tx, { actorId: actor.userId, clientId: item.clientId, action: auto ? "approval.auto_approved" : "approval.requested", entityType: "approval", entityId: ap.id, metadata: { contentItemId, level }, ip: actor.ip });
+    events.push({ type: auto ? "approval.approved" : "approval.requested", clientId: item.clientId, eventId: `${auto ? "approval.approved" : "approval.requested"}:${ap.id}`,
+      data: { cliente: item.client.tradeName, titulo: item.title, tipo: item.kind, nivel: level, agente: item.agentKey ?? undefined, requesterId: actor.userId, href: "/aprobaciones" } });
     return ap;
   });
+  for (const e of events) await emitEvent(e); // fuera de la transacción: una automatización fallida no afecta la aprobación
+  return ap;
 }
 
 const decisionInput = z.object({ decision: z.enum(["APROBADA", "RECHAZADA"]), note: z.string().trim().max(1000).optional() });
@@ -63,6 +70,7 @@ const decisionInput = z.object({ decision: z.enum(["APROBADA", "RECHAZADA"]), no
 export async function decideApproval(actor: Actor, id: string, raw: unknown) {
   assertCan(actor, "approvals:decide");
   const { decision, note } = decisionInput.parse(raw);
+  const events: AutomationEvent[] = [];
   const stale = await withTenant(actor.tenant, async (tx) => {
     const ap = await tx.approval.findUnique({ where: { id }, include: { contentItem: { include: { client: true } } } });
     if (!ap || !ap.contentItem) throw new NotFoundError("Solicitud no encontrada.");
@@ -79,9 +87,11 @@ export async function decideApproval(actor: Actor, id: string, raw: unknown) {
     await tx.approval.update({ where: { id }, data: { status: decision, decidedById: actor.userId, decidedAt: new Date(), decisionNote: note ?? null } });
     await tx.contentItem.update({ where: { id: item.id }, data: { status: decision === "APROBADA" ? "APROBADO" : baseStatus(item.client.requiresProfessionalReview) } });
     await recordActivity(tx, { actorId: actor.userId, clientId: ap.clientId, action: decision === "APROBADA" ? "approval.approved" : "approval.rejected", entityType: "approval", entityId: id, metadata: { contentItemId: item.id, level: ap.level }, ip: actor.ip });
+    events.push({ type: decision === "APROBADA" ? "approval.approved" : "approval.rejected", clientId: ap.clientId, eventId: `approval.${decision === "APROBADA" ? "approved" : "rejected"}:${ap.id}`,
+      data: { cliente: item.client.tradeName, titulo: item.title, tipo: item.kind, nivel: ap.level, nota: note, agente: item.agentKey ?? undefined, requesterId: ap.requestedBy, href: "/contenidos" } });
     return false;
   });
-  if (stale) throw new DomainError("El contenido cambió después de la solicitud: ya no se puede aprobar esa versión. Solicita una nueva aprobación.");
+  if (stale) throw new DomainError("El contenido cambió después de la solicitud: ya no se puede aprobar esa versión. Solicita una nueva aprobación.");  for (const e of events) await emitEvent(e);
 }
 
 /** ¿La versión ACTUAL del contenido tiene una aprobación vigente? (huella idéntica) */
