@@ -10,7 +10,7 @@ export const NAV: NavItem[] = [
   { key: "command", label: "nav.command", href: "/comando", icon: Sparkles, permission: "agents:run" },
   { key: "clients", label: "nav.clients", href: "/clientes", icon: Building2, permission: "clients:read" },
   { key: "projects", label: "nav.projects", href: "/proyectos", icon: FolderKanban, permission: "projects:read" },
-  { key: "departments", label: "nav.departments", href: "/m/departments", icon: Layers, phase: 2 },
+  { key: "departments", label: "nav.departments", href: "/departamentos", icon: Layers, permission: "dashboard:read" },
   { key: "agents", label: "nav.agents", href: "/agentes", icon: Bot, permission: "agents:run" },
   { key: "tasks", label: "nav.tasks", href: "/tareas", icon: CheckSquare, permission: "tasks:read" },
   { key: "content", label: "nav.content", href: "/contenidos", icon: Clapperboard, permission: "content:read" },
