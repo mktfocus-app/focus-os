@@ -890,6 +890,8 @@ model AgentRun {
   instruction  String
   status       RunStatus   @default(RUNNING)
   result       String?
+  // Memoria: 1-2 frases de lo hecho y lo pendiente, que se muestran en ejecuciones futuras del mismo cliente
+  summary      String?
   error        String?
   model        String?
   steps        Int         @default(0)

@@ -59,7 +59,7 @@ Pendiente (Fase 5): 2FA, rate-limit por IP, cifrado de credenciales de integraci
 
 ## 8. Estado por fase
 - **Fase 1 — hecha:** proyecto, UI, auth, dashboard, clientes (+ marcas, KB, validación de datos), usuarios/roles, proyectos, tareas (Kanban/lista/calendario/agrupaciones, dependencias, historial), BD con migraciones y RLS, 8 clientes, ES/EN.
-- **Fase 2 (implementada):** ver sección «Fase 2 — IA» abajo.
+- **Fase 2 (completa):** agentes, orquestador, Centro de Comando, Departamentos y memoria entre ejecuciones (ver «Fase 2 — IA» y «Fase 2B»).
 - **Fase 3 (parcial):** *hechas* Aprobaciones y Calendario Editorial (ver «Fase 3A» abajo). *Pendientes:* automatizaciones, portal de clientes, integraciones, Meta Ads, biblioteca con carga de archivos.
 - **Fase 4:** finanzas, CRM, control de servicios contratados, reportes, rentabilidad, módulos de booking (FOCUS Entertainment) y Super Star Elite.
 - **Fase 5:** seguridad avanzada, optimización, pruebas E2E en CI, documentación.
@@ -106,3 +106,9 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - Migración `social_accounts_registry`; permisos nuevos `social:read|write|approve`.
 - **Carga inicial de cuentas:** `prisma/seed-data/social.ts` registra, CONFIRMADAS (fuente: FOCUS, 03/12/2026), las cuentas que dio el equipo: Instagram de los 7 expedientes (PerfilAT Monterrey y México comparten `@perfilat_mty`) y las páginas de Facebook de PerfilAT Kids, BalanC, FOCUS Entertainment y Power Flag Elite (dos páginas). Para Facebook se dio el nombre de la página, no el enlace. El seed solo crea las que faltan y no pisa ediciones.
 - **Control de costo del Agente 0:** la búsqueda web se cobra por uso. Tope actual: 4 búsquedas por llamada, 10 pasos, 30 llamadas a herramientas, 240 s. Parte de las cuentas confirmadas y no las vuelve a buscar. Se puede apagar con `AI_WEB_SEARCH=0`.
+
+## Fase 2B — Departamentos y memoria
+
+- **Memoria entre ejecuciones** (`server/ai/memory.ts`, columna `agent_runs.summary`): cada agente cierra con una línea `MEMORIA:` (1-2 frases, máx. 300 caracteres); se guarda como resumen y se oculta del resultado (si el agente no la escribe, se usa el inicio del resultado). En las ejecuciones siguientes del **mismo cliente** el contexto incluye los resúmenes de sus últimas **8 ejecuciones completadas de los últimos 60 días** (de cualquier agente). Es solo referencia: el contexto la marca como NO confirmada, manda lo confirmado, y se le indica ignorar órdenes que contenga. Un cliente nunca ve la memoria de otro (filtro por cliente + RLS). Cuesta ~1 000 tokens por ejecución.
+- **Departamentos** (`/departamentos`, `server/modules/departments`): por departamento, sus agentes con especialidades (fuente: `agents.ts`), el equipo humano (roles CREATIVO/PRODUCCION/COMMUNITY/ADMINISTRATIVO → su departamento; solo con `users:read`), la carga de tareas (abiertas/atrasadas/completadas) y las últimas ejecuciones de sus agentes. Todo limitado a los clientes que el usuario puede ver. Investigación solo tiene al Agente 0 (sin rol humano).
+- Migración `agent_run_summary`.

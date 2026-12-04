@@ -21,6 +21,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       <Card><CardBody>
         <h2 className="mb-2 font-semibold">{t("cmd.result")}</h2>
         <p className="whitespace-pre-wrap text-sm">{run.result ?? run.error ?? "—"}</p>
+        {run.summary ? <p className="mt-3 border-t border-border pt-3 text-xs text-muted"><span className="font-medium">{t("cmd.memory")}:</span> {run.summary}</p> : null}
       </CardBody></Card>
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">{t("cmd.trace")}</h2>
