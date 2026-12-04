@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   "social:read": "Ver las cuentas sociales de los clientes",
   "social:write": "Registrar y editar cuentas sociales (sin aprobar)",
   "social:approve": "Confirmar o rechazar cuentas sociales propuestas",
+  "automations:read": "Ver automatizaciones y su historial",
+  "automations:write": "Crear, pausar y borrar automatizaciones",
 } as const;
 
 export type PermissionKey = keyof typeof PERMISSIONS;

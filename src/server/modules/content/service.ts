@@ -3,6 +3,7 @@ import { withTenant } from "../../db/tenant";
 import { assertCan, DomainError, NotFoundError, type Actor } from "../../auth/actor";
 import { recordActivity } from "../audit/service";
 import { invalidateForContentChange } from "../approvals/service";
+import { emitEvent } from "../automations/engine";
 
 export const CONTENT_KINDS = ["GUION", "COPY", "PARRILLA", "BRIEF_VIDEO", "BRIEF_DISENO", "ANALISIS", "PROPUESTA", "REPORTE_INTERNO"] as const;
 
@@ -22,7 +23,7 @@ export const contentInput = z.object({
 export async function createContentItem(actor: Actor, raw: unknown, meta: { agentKey?: string; runId?: string } = {}) {
   assertCan(actor, "content:write");
   const i = contentInput.parse(raw);
-  return withTenant(actor.tenant, async (tx) => {
+  const created = await withTenant(actor.tenant, async (tx) => {
     const client = await tx.client.findUnique({ where: { id: i.clientId } });
     if (!client) throw new NotFoundError("Cliente no encontrado.");
     if (i.projectId && !(await tx.project.findFirst({ where: { id: i.projectId, clientId: i.clientId } }))) throw new DomainError("El proyecto no pertenece al cliente.");
@@ -35,8 +36,11 @@ export async function createContentItem(actor: Actor, raw: unknown, meta: { agen
       },
     });
     await recordActivity(tx, { actorId: actor.userId, clientId: i.clientId, action: "content.created", entityType: "content_item", entityId: item.id, metadata: { kind: i.kind, agent: meta.agentKey ?? null }, ip: actor.ip });
-    return item;
+    return { item, clientName: client.tradeName };
   });
+  await emitEvent({ type: "content.created", clientId: i.clientId, eventId: `content.created:${created.item.id}`,
+    data: { cliente: created.clientName, titulo: created.item.title, tipo: created.item.kind, agente: meta.agentKey, requesterId: actor.userId, href: "/contenidos" } });
+  return created.item;
 }
 
 export async function listContent(actor: Actor, f: { clientId?: string; kind?: string; status?: string } = {}) {
