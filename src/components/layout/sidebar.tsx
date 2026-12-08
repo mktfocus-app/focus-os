@@ -38,8 +38,8 @@ export function Sidebar({ permissions, badges = {} }: { permissions: string[]; b
   );
   return (
     <>
-      <button type="button" aria-label="Menú" onClick={() => setOpen(true)} className="fixed left-3 top-3 z-30 rounded-lg border border-border bg-surface p-2 lg:hidden"><Menu size={20} /></button>
-      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col border-r border-border bg-surface lg:flex">{brand}{nav}</aside>
+      <button type="button" aria-label="Menú" onClick={() => setOpen(true)} className="fixed left-3 top-3 z-30 rounded-lg border border-border bg-surface p-2 lg:hidden print:hidden"><Menu size={20} /></button>
+      <aside className="sticky top-0 hidden h-dvh w-72 print:!hidden shrink-0 flex-col border-r border-border bg-surface lg:flex">{brand}{nav}</aside>
       {open ? (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />

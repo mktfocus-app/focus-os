@@ -142,3 +142,13 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - **Sesiones:** botón «Cerrar sesión en todos lados».
 - Migración `two_factor_security` (columnas en `users`, índice en `activity_logs`). Dependencia nueva: `qrcode` (código QR generado en el servidor).
 - Aprendizaje de la prueba en navegador: al confirmar la activación, revalidar la página hacía desaparecer los códigos de respaldo antes de verlos; ahora la pantalla se actualiza solo al pulsar «Ya los guardé».
+
+## Fase 4A — Reportes
+
+- `/reportes` + `server/modules/reports`: informe interno **por cliente y mes**, calculado **en vivo** (no se guarda una copia; la tabla `reports` queda sin uso). Sin cliente seleccionado muestra el **comparativo de todos los clientes** que el usuario puede ver, con totales.
+- **Cifras:** contenidos (por tipo y por origen agente/manual), aprobaciones (solicitadas, aprobadas, rechazadas y tiempo promedio de decisión; las aprobaciones automáticas de nivel 1 no cuentan como decisión humana), calendario (por estado y plataforma; las canceladas no cuentan en plataformas), tareas creadas/completadas, datos validados, archivos subidos y actividad de los agentes (ejecuciones, correctas, con error, **tokens**; no dinero, porque el precio por token cambia). Se compara contra el mes anterior y se muestra la situación de hoy (abiertas, atrasadas, pendientes). Resumen redactado con **reglas fijas, sin IA**: cada frase sale de una cifra.
+- **Meses en hora de Monterrey** (UTC-6 fijo desde 2022): un contenido de las 05:59 UTC del 1 de noviembre pertenece a octubre.
+- **Datos validados** = aprobaciones reales del historial (`kb_entry_events`, acción APROBADO), no la fecha de aprobación de los datos precargados por la plantilla (que inflarían el primer mes).
+- **No hay métricas de redes** (alcance, interacciones, seguidores, anuncios): el reporte lo dice; llegarán con la conexión a Meta/TikTok. «Publicadas» se marca a mano.
+- **Salidas:** pantalla; **Imprimir / PDF** (el navegador; estilos de impresión: tema claro y sin menús); **CSV** (`GET /api/reportes?cliente=&mes=`, con sesión y acceso al cliente; BOM para Excel; las celdas que empiezan con `= + - @` se neutralizan contra inyección de fórmulas).
+- Permiso `reports:read` (todo el equipo; ve solo sus clientes por RLS).

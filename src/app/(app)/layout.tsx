@@ -17,7 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-dvh">
       <Sidebar permissions={[...actor.permissions]} badges={{ approvals }} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 pl-14 backdrop-blur lg:px-8 lg:pl-8">
+        <header className="sticky top-0 z-20 flex h-16 print:hidden items-center gap-3 border-b border-border bg-background/85 px-4 pl-14 backdrop-blur lg:px-8 lg:pl-8">
           <GlobalSearch />
           <div className="ml-auto flex items-center gap-1.5">
             <Link href="/notificaciones" aria-label={t("notif.title")} title={t("notif.title")} className="relative rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-foreground">
@@ -35,7 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </form>
           </div>
         </header>
-        {actor.needs2faSetup ? <p role="alert" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-center text-sm text-warn lg:px-8">{t("sec.mustSetup")} <Link href="/configuracion" className="font-medium underline">{t("sec.goSetup")}</Link></p> : null}
+        {actor.needs2faSetup ? <p role="alert" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-center text-sm text-warn lg:px-8 print:hidden">{t("sec.mustSetup")} <Link href="/configuracion" className="font-medium underline">{t("sec.goSetup")}</Link></p> : null}
         <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
     </div>
