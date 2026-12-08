@@ -12,15 +12,12 @@ export type Snapshot = {
 };
 
 export const INSTRUCTIONS = [
-  "# HOJA DE DATOS DE CLIENTES · FOCUS OS",
-  "# Cómo llenarla: escribe la información en la columna «Valor». Las columnas Cliente, Unidad de marca, Sección y Dato ya vienen llenas: no las cambies.",
-  "# Si hay varias sucursales o varias cuentas, duplica la fila y escribe el nombre de la sucursal (o a qué corresponde la cuenta) en «Sucursal o ubicación».",
-  "# Las filas sin valor se ignoran. NO escribas contraseñas, claves ni tokens de ningún tipo.",
-  "# En «Fuente» anota de dónde sale el dato (el cliente, un contrato, su sitio web…) y en «Enlace» una URL de respaldo si la tienes.",
-  "# Precios, tarifas, promociones y presupuestos se cargan como PENDIENTES: el administrador los aprueba dentro de FOCUS OS. Lo demás queda como «proporcionado por FOCUS».",
-  "# Servicios contratados: escribe solo el número al mes (ejemplo: 12). Redes sociales: escribe el usuario (sin @) o la página, y el enlace en «Enlace».",
-  "# Al terminar: Archivo > Descargar > Valores separados por comas (.csv), y súbelo en FOCUS OS > Importar datos.",
+  "# HOJA DE DATOS DE CLIENTES · FOCUS OS. Escribe la información en la columna «Valor» (la amarilla). Cliente, Unidad de marca, Sección y Dato ya vienen llenos: no los cambies. Las filas sin valor se ignoran. NO escribas contraseñas, claves ni tokens de ningún tipo.",
+  "# Si hay varias sucursales o cuentas, duplica la fila y escribe el nombre de la sucursal (o a qué corresponde la cuenta) en «Sucursal o ubicación». En «Fuente» anota de dónde sale el dato y en «Enlace» una URL de respaldo si la tienes. Servicios contratados: solo el número al mes (ejemplo: 12). Redes sociales: el usuario sin @ o el nombre de la página, y el enlace en «Enlace».",
+  "# Precios, tarifas, promociones y presupuestos se cargan como PENDIENTES para que el administrador los apruebe dentro de FOCUS OS; lo demás queda como «proporcionado por FOCUS». Al terminar: Archivo > Descargar > Valores separados por comas (.csv) y súbelo en FOCUS OS > Importar datos.",
 ];
+/** Fila de ejemplo: empieza con «#», así que al importar se ignora. */
+export const EXAMPLE_ROW = ["# EJEMPLO (no se carga)", "", "Sucursales y horarios", "Horario de la sucursal", "Sucursal Centro", "Lunes a viernes de 9:00 a 18:00; sábados de 9:00 a 14:00", "Llamada con recepción", "https://ejemplo.mx/contacto", "Así se ve una fila llena"];
 
 const PLATFORM_NAME: Record<string, string> = { INSTAGRAM: "Instagram", FACEBOOK: "Facebook", TIKTOK: "TikTok", YOUTUBE: "YouTube", LINKEDIN: "LinkedIn", X: "X (Twitter)", WHATSAPP: "WhatsApp", OTRO: "Otra red" };
 /** Datos que cualquier cliente debería tener y que la plantilla inicial no siempre trae. */
@@ -74,6 +71,6 @@ export function buildTemplate(snaps: Snapshot[]): string[][] {
 const q = (v: string) => (/[",\n\r;]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 /** CSV de la hoja (con instrucciones arriba y BOM para Excel). Texto tal cual: aquí no se neutralizan fórmulas porque se vuelve a importar. */
 export function templateCsv(rows: string[][]): string {
-  const lines = [...INSTRUCTIONS.map((l) => q(l)), COLUMNS.map(q).join(","), ...rows.map((r) => r.map(q).join(","))];
+  const lines = [...INSTRUCTIONS.map((l) => q(l)), EXAMPLE_ROW.map(q).join(","), COLUMNS.map(q).join(","), ...rows.map((r) => r.map(q).join(","))];
   return "﻿" + lines.join("\r\n") + "\r\n";
 }

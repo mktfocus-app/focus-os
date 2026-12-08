@@ -231,7 +231,8 @@ describe("permisos y plantilla", () => {
     const f = await fixture();
     const a = await admin();
     const csv = templateCsv(buildTemplate(await snapshotsFromDb(a)));
-    expect(csv.startsWith("﻿# HOJA DE DATOS DE CLIENTES")).toBe(true);
+    expect(csv.startsWith('\uFEFF"# HOJA DE DATOS DE CLIENTES')).toBe(true);
+    expect(csv).toContain("# EJEMPLO (no se carga)"); // la fila de ejemplo existe y se ignora al importar
     const parsed = parseSheet(csv);
     expect(parsed.errors).toEqual([]);
     expect(COLUMNS.every((c) => csv.includes(c))).toBe(true);
