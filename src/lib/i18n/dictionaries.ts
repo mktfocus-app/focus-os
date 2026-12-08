@@ -164,6 +164,9 @@ export const es = {
   "social.researchTitle": "Buscar en internet con el Agente 0", "social.researchBody": "El Agente 0 parte de las cuentas ya confirmadas y busca en internet los datos que faltan del expediente. Todo lo que encuentre queda PENDIENTE con su fuente y su enlace para que lo verifiques. Puede tardar unos minutos.",
   "social.research": "Buscar datos faltantes",
   "social.connectTitle": "Conexión con las redes (Meta, TikTok…)", "social.connectBody": "Aún no están conectadas: por ahora FOCUS OS no publica ni trae métricas de las redes. Esta lista es el inventario sobre el cual se conectarán, cuenta por cuenta, en la siguiente etapa.",
+  "nav.help": "Ayuda", "today.title": "Qué toca hoy", "today.approvals": "Aprobaciones pendientes", "today.overdue": "Tareas atrasadas", "today.unread": "Avisos sin leer",
+  "today.posts": "Próximas publicaciones (7 días)", "today.nothing": "Nada programado en los próximos 7 días.", "today.clear": "Todo al día", "today.go": "Revisar",
+  "help.title": "Ayuda", "help.subtitle": "Para qué sirve cada sección y cómo se usa, en pocas palabras.", "help.what": "Para qué sirve", "help.how": "Cómo se usa", "help.search": "Buscar en la ayuda…",
 } as const;
 
 export type DictKey = keyof typeof es;
@@ -333,6 +336,9 @@ export const en: Record<DictKey, string> = {
   "social.researchTitle": "Search the internet with Agent 0", "social.researchBody": "Agent 0 starts from the confirmed accounts and searches the internet for the missing data in the client's file. Everything it finds stays PENDING with its source and link for you to verify. It may take a few minutes.",
   "social.research": "Search missing data",
   "social.connectTitle": "Connecting the networks (Meta, TikTok…)", "social.connectBody": "They are not connected yet: for now FOCUS OS does not publish or pull metrics from the networks. This list is the inventory they will be connected from, account by account, in the next stage.",
+  "nav.help": "Help", "today.title": "What's on today", "today.approvals": "Pending approvals", "today.overdue": "Overdue tasks", "today.unread": "Unread alerts",
+  "today.posts": "Upcoming posts (7 days)", "today.nothing": "Nothing scheduled in the next 7 days.", "today.clear": "All caught up", "today.go": "Review",
+  "help.title": "Help", "help.subtitle": "What each section is for and how to use it, in a few words.", "help.what": "What it's for", "help.how": "How to use it", "help.search": "Search help…",
 };
 
 export const LOCALES = ["es", "en"] as const;

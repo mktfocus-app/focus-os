@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Bot, Boxes, Building2, Calendar, CheckSquare, Clapperboard, FileBarChart, FileUp, FolderKanban, Handshake, Layers, LayoutDashboard, Megaphone, Plug, Settings, ShieldCheck, Sparkles, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Bot, Boxes, Building2, Calendar, CheckSquare, Clapperboard, FileBarChart, FileUp, FolderKanban, Handshake, Layers, LayoutDashboard, LifeBuoy, Megaphone, Plug, Settings, ShieldCheck, Sparkles, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
 import type { DictKey } from "@/lib/i18n/dictionaries";
 import type { PermissionKey } from "@/server/auth/permissions";
 
@@ -27,6 +27,7 @@ export const NAV: NavItem[] = [
   { key: "users", label: "nav.users", href: "/usuarios", icon: Users, permission: "users:read" },
   { key: "import", label: "nav.import", href: "/importar", icon: FileUp, permission: "import:run" },
   { key: "settings", label: "nav.settings", href: "/configuracion", icon: Settings },
+  { key: "help", label: "nav.help", href: "/ayuda", icon: LifeBuoy },
 ];
 export const PLACEHOLDERS = Object.fromEntries(NAV.filter((n) => n.phase).map((n) => [n.key, n]));
 export { BarChart3 };
