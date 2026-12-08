@@ -29,6 +29,7 @@ export const PERMISSIONS = {
   "library:read": "Ver y descargar archivos de la biblioteca digital",
   "library:write": "Subir archivos y enlaces a la biblioteca digital",
   "library:delete": "Eliminar archivos de la biblioteca digital",
+  "reports:read": "Ver reportes internos por cliente y mes",
   "automations:read": "Ver automatizaciones y su historial",
   "automations:write": "Crear, pausar y borrar automatizaciones",
 } as const;
@@ -38,7 +39,7 @@ export type PermissionKey = keyof typeof PERMISSIONS;
 const staffBase: PermissionKey[] = [
   "app:access", "dashboard:read", "clients:read", "kb:read", "kb:write",
   "projects:read", "tasks:read", "tasks:write", "agents:run", "content:read", "content:write",
-  "approvals:read", "calendar:read", "calendar:write", "social:read", "social:write", "library:read", "library:write",
+  "approvals:read", "calendar:read", "calendar:write", "social:read", "social:write", "library:read", "library:write", "reports:read",
 ];
 
 export const ROLES: Record<string, { name: string; allClients: boolean; permissions: PermissionKey[] }> = {

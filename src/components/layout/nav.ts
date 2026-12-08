@@ -17,7 +17,7 @@ export const NAV: NavItem[] = [
   { key: "calendar", label: "nav.calendar", href: "/calendario", icon: Calendar, permission: "calendar:read" },
   { key: "approvals", label: "nav.approvals", href: "/aprobaciones", icon: ShieldCheck, permission: "approvals:read" },
   { key: "ads", label: "nav.ads", href: "/m/ads", icon: Megaphone, phase: 3 },
-  { key: "reports", label: "nav.reports", href: "/m/reports", icon: FileBarChart, phase: 4 },
+  { key: "reports", label: "nav.reports", href: "/reportes", icon: FileBarChart, permission: "reports:read" },
   { key: "finance", label: "nav.finance", href: "/m/finance", icon: Wallet, phase: 4 },
   { key: "crm", label: "nav.crm", href: "/m/crm", icon: Handshake, phase: 4 },
   { key: "library", label: "nav.library", href: "/biblioteca", icon: BookOpen, permission: "library:read" },
