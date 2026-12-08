@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Bot, Building2, Calendar, CheckSquare, Clapperboard, FileBarChart, FolderKanban, Handshake, Layers, LayoutDashboard, Megaphone, Plug, Settings, ShieldCheck, Sparkles, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Bot, Boxes, Building2, Calendar, CheckSquare, Clapperboard, FileBarChart, FileUp, FolderKanban, Handshake, Layers, LayoutDashboard, Megaphone, Plug, Settings, ShieldCheck, Sparkles, Users, Wallet, Workflow, type LucideIcon } from "lucide-react";
 import type { DictKey } from "@/lib/i18n/dictionaries";
 import type { PermissionKey } from "@/server/auth/permissions";
 
@@ -9,6 +9,7 @@ export const NAV: NavItem[] = [
   { key: "dashboard", label: "nav.dashboard", href: "/dashboard", icon: LayoutDashboard, permission: "dashboard:read" },
   { key: "command", label: "nav.command", href: "/comando", icon: Sparkles, permission: "agents:run" },
   { key: "clients", label: "nav.clients", href: "/clientes", icon: Building2, permission: "clients:read" },
+  { key: "services", label: "nav.services", href: "/servicios", icon: Boxes, permission: "services:read" },
   { key: "projects", label: "nav.projects", href: "/proyectos", icon: FolderKanban, permission: "projects:read" },
   { key: "departments", label: "nav.departments", href: "/departamentos", icon: Layers, permission: "dashboard:read" },
   { key: "agents", label: "nav.agents", href: "/agentes", icon: Bot, permission: "agents:run" },
@@ -24,6 +25,7 @@ export const NAV: NavItem[] = [
   { key: "integrations", label: "nav.integrations", href: "/integraciones", icon: Plug, permission: "social:read" },
   { key: "automations", label: "nav.automations", href: "/automatizaciones", icon: Workflow, permission: "automations:read" },
   { key: "users", label: "nav.users", href: "/usuarios", icon: Users, permission: "users:read" },
+  { key: "import", label: "nav.import", href: "/importar", icon: FileUp, permission: "import:run" },
   { key: "settings", label: "nav.settings", href: "/configuracion", icon: Settings },
 ];
 export const PLACEHOLDERS = Object.fromEntries(NAV.filter((n) => n.phase).map((n) => [n.key, n]));

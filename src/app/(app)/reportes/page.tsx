@@ -98,6 +98,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <Card><CardHeader><CardTitle>{t("rep.calendar")}</CardTitle></CardHeader><CardBody className="space-y-3"><Dist rows={entries(c.calendar.byStatus)} /><p className="text-xs text-muted">{t("rep.byPlatform")}</p><Dist rows={entries(c.calendar.byPlatform)} /></CardBody></Card>
             <Card><CardHeader><CardTitle>{t("rep.now")}</CardTitle></CardHeader><CardBody><Dist rows={[[t("rep.openTasks"), report.now.openTasks], [t("dash.overdue"), report.now.overdue], [t("rep.pendingApprovals"), report.now.pendingApprovals], [t("rep.pendingKb"), report.now.pendingKb], [t("rep.inProduction"), report.now.inProduction], [t("rep.accounts"), report.now.accounts]]} /></CardBody></Card>
           </div>
+          <Card><CardHeader><CardTitle>{t("rep.contracted")}</CardTitle></CardHeader><CardBody>
+            {report.contracted.length === 0 ? <p className="text-sm text-muted">{t("rep.noContracted")}</p> : (
+              <table className="w-full text-sm"><thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="py-1">{t("svc.service")}</th><th className="text-right">{t("svc.contracted")}</th><th className="text-right">{t("svc.delivered")}</th><th className="text-right">%</th></tr></thead>
+                <tbody>{report.contracted.map((x, i) => <tr key={i} className="border-t border-border/60"><td className="py-1.5">{x.label}</td><td className="text-right tabular-nums">{x.qty ?? "—"}</td><td className="text-right tabular-nums">{x.delivered ?? "—"}</td><td className="text-right tabular-nums">{x.qty && x.delivered != null ? `${Math.round((x.delivered / x.qty) * 100)} %` : "—"}</td></tr>)}</tbody></table>
+            )}
+          </CardBody></Card>
           <Card><CardHeader><CardTitle>{t("rep.agents")}</CardTitle></CardHeader><CardBody>
             {c.agents.length === 0 ? <p className="text-sm text-muted">{t("rep.noRuns")}</p> : (
               <table className="w-full text-sm"><thead className="text-left text-xs uppercase tracking-wide text-muted"><tr><th className="py-1">{t("rep.agent")}</th><th className="text-right">{t("rep.runs")}</th><th className="text-right">{t("rep.ok")}</th><th className="text-right">{t("rep.failed")}</th><th className="text-right">{t("rep.tokens")}</th></tr></thead>
