@@ -1,6 +1,8 @@
 import type { Tx } from "../../db/tenant";
 import { withTenant } from "../../db/tenant";
 import { assertCan, DomainError, NotFoundError, type Actor } from "../../auth/actor";
+import { SERVICE_CATALOG, serviceLabel } from "../services/catalog";
+import { deliveredByService } from "../services/service";
 
 /**
  * Reportes internos por cliente y mes. Se calculan EN VIVO con los datos del sistema (no se guarda una copia): lo producido,
@@ -83,7 +85,7 @@ export async function clientReport(actor: Actor, clientId: string, month: string
   return withTenant(actor.tenant, async (tx) => {
     const client = await tx.client.findUnique({ where: { id: clientId }, select: { id: true, tradeName: true, sector: true, requiresProfessionalReview: true } });
     if (!client) throw new NotFoundError("Cliente no encontrado.");
-    const [current, previous, openTasks, overdue, pendingApprovals, pendingKb, sensitiveKb, accounts, inProduction, contents, entries, done] = await Promise.all([
+    const [current, previous, openTasks, overdue, pendingApprovals, pendingKb, sensitiveKb, accounts, inProduction, contents, entries, done, serviceRows, deliveredNow] = await Promise.all([
       core(tx, clientId, cur), core(tx, clientId, prev),
       tx.task.count({ where: { clientId, status: { in: [...OPEN] } } }),
       tx.task.count({ where: { clientId, status: { in: [...OPEN] }, dueDate: { lt: now } } }),
@@ -95,10 +97,17 @@ export async function clientReport(actor: Actor, clientId: string, month: string
       tx.contentItem.findMany({ where: { clientId, createdAt: within(cur) }, select: { id: true, title: true, kind: true, status: true, agentKey: true, createdAt: true }, orderBy: { createdAt: "asc" }, take: 100 }),
       tx.contentCalendar.findMany({ where: { clientId, scheduledAt: within(cur) }, select: { id: true, title: true, platform: true, status: true, scheduledAt: true, contentItem: { select: { title: true } } }, orderBy: { scheduledAt: "asc" }, take: 100 }),
       tx.task.findMany({ where: { clientId, completedAt: within(cur) }, select: { id: true, number: true, title: true, completedAt: true, department: { select: { name: true } } }, orderBy: { completedAt: "asc" }, take: 100 }),
+      tx.clientService.findMany({ where: { clientId }, orderBy: [{ serviceKey: "asc" }, { label: "asc" }] }),
+      deliveredByService(tx, clientId, cur),
     ]);
+    // Contratado vs entregado: solo los servicios que el sistema puede medir llevan cifra de entrega (los demás: null).
+    const order = SERVICE_CATALOG.map((s) => s.key as string);
+    const contracted = serviceRows.sort((a, b) => order.indexOf(a.serviceKey) - order.indexOf(b.serviceKey)).map((s) => ({
+      serviceKey: s.serviceKey, label: s.label || serviceLabel(s.serviceKey), qty: s.monthlyQty, delivered: s.label ? null : deliveredNow[s.serviceKey as keyof typeof deliveredNow] ?? null,
+    }));
     return {
       client, month, label: monthLabel(month), previousLabel: monthLabel(shiftMonth(month, -1)), current, previous,
-      now: { openTasks, overdue, pendingApprovals, pendingKb, sensitiveKb, accounts, inProduction },
+      contracted, now: { openTasks, overdue, pendingApprovals, pendingKb, sensitiveKb, accounts, inProduction },
       lists: { contents, entries, done },
       generatedAt: now,
     };
@@ -116,6 +125,9 @@ export function summaryLines(r: ClientReport): string[] {
   out.push(c.calendar.total ? `Calendario: ${c.calendar.total} entradas en el mes; ${c.calendar.published} marcadas como publicadas, ${c.calendar.byStatus["PROGRAMADO"] ?? 0} programadas y ${c.calendar.byStatus["PLANEADO"] ?? 0} aún planeadas.` : "Calendario: no hubo entradas este mes.");
   out.push(`Tareas: se completaron ${c.tasks.completed}${delta(c.tasks.completed, p.tasks.completed)} y se crearon ${c.tasks.created}. Hoy hay ${r.now.openTasks} abiertas${r.now.overdue ? `, ${r.now.overdue} atrasadas` : ""}.`);
   if (r.now.pendingApprovals || r.now.pendingKb) out.push(`Pendientes de decisión humana: ${r.now.pendingApprovals} aprobaciones y ${r.now.pendingKb} datos del expediente${r.now.sensitiveKb ? ` (${r.now.sensitiveKb} sensibles: precios o promociones)` : ""}.`);
+  const measurable = r.contracted.filter((x) => x.qty != null && x.delivered != null);
+  if (measurable.length) out.push(`Contratado vs entregado: ${measurable.map((x) => `${x.label.split(" (")[0]} ${x.delivered} de ${x.qty}`).join("; ")}.`);
+  else if (r.contracted.length === 0) out.push("Servicios contratados: aún no están definidos para este cliente.");
   out.push("Métricas de redes (alcance, interacciones, anuncios): no disponibles; requieren conectar las cuentas con Meta/TikTok.");
   return out;
 }

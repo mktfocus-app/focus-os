@@ -553,10 +553,16 @@ model ClientService {
   client      Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
   packageId   String?         @db.Uuid
   package     ServicePackage? @relation(fields: [packageId], references: [id])
-  serviceKey  String          // VIDEO, DISENO, REDES, CAMPANAS, REPORTE…
+  serviceKey  String          // clave del catálogo (PUBLICACIONES, GUIONES, COPYS, PARRILLA, VIDEOS, DISENOS, CAMPANAS, REPORTES, GESTION, OTRO)
   monthlyQty  Int?            // cantidad contratada (nulo = pendiente de definir)
   isExtra     Boolean         @default(false)
+  // Fase 4B: descripción propia (obligatoria en OTRO), notas y fechas
+  label       String          @default("")
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
 
+  @@unique([clientId, serviceKey, label])
   @@index([clientId])
   @@map("client_services")
 }
