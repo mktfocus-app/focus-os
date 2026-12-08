@@ -18,6 +18,22 @@ export async function listClients(actor: Actor, filters: { status?: string; q?: 
   );
 }
 
+/** Conteos para la lista de clientes: redes registradas, datos por validar y servicios contratados. */
+export async function clientListCounts(actor: Actor, ids: string[]) {
+  assertCan(actor, "clients:read");
+  if (!ids.length) return new Map<string, { networks: number; pending: number; services: number }>();
+  return withTenant(actor.tenant, async (tx) => {
+    const [soc, kb, svc] = await Promise.all([
+      tx.socialAccount.groupBy({ by: ["clientId"], where: { clientId: { in: ids } }, _count: true }),
+      tx.kbEntry.groupBy({ by: ["clientId"], where: { clientId: { in: ids }, status: "PENDIENTE_APROBACION" }, _count: true }),
+      tx.clientService.groupBy({ by: ["clientId"], where: { clientId: { in: ids } }, _count: true }),
+    ]);
+    const m = <T extends { clientId: string; _count: number }>(rows: T[]) => new Map(rows.map((r) => [r.clientId, r._count]));
+    const [a, b, c] = [m(soc), m(kb), m(svc)];
+    return new Map(ids.map((id) => [id, { networks: a.get(id) ?? 0, pending: b.get(id) ?? 0, services: c.get(id) ?? 0 }]));
+  });
+}
+
 export async function getClientBySlug(actor: Actor, slug: string) {
   assertCan(actor, "clients:read");
   const client = await withTenant(actor.tenant, (tx) =>
