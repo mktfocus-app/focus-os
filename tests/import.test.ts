@@ -227,10 +227,22 @@ describe("permisos y plantilla", () => {
     await expect(snapshotsFromDb(community)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
+  it("la hoja CORTA solo trae las redes sociales, y subirla sin llenar no cambia nada", async () => {
+    await fixture();
+    const a = await admin();
+    const parsed = parseSheet(templateCsv(buildTemplate(await snapshotsFromDb(a))));
+    expect(parsed.errors).toEqual([]);
+    const mine = parsed.rows.filter((r) => r.client === NAME);
+    expect(mine.some((r) => r.section === "Redes sociales")).toBe(true);
+    expect(mine.every((r) => r.section === "Redes sociales")).toBe(true);
+    expect(mine.some((r) => r.field === "Razón social" || r.field === "Dirección publicada" || r.field === "Frase de marca")).toBe(false);
+    expect(summarize(await buildPlan(a, parsed.rows)).totalChanges).toBe(0);
+  });
+
   it("la plantilla trae a todos los clientes y subirla sin llenar NO cambia nada (ni confirma valores sin confirmar)", async () => {
     const f = await fixture();
     const a = await admin();
-    const csv = templateCsv(buildTemplate(await snapshotsFromDb(a)));
+    const csv = templateCsv(buildTemplate(await snapshotsFromDb(a), true));
     expect(csv.startsWith('\uFEFF"# HOJA DE DATOS DE CLIENTES')).toBe(true);
     expect(csv).toContain("# EJEMPLO (no se carga)"); // la fila de ejemplo existe y se ignora al importar
     const parsed = parseSheet(csv);

@@ -13,7 +13,7 @@ export type Snapshot = {
 
 export const INSTRUCTIONS = [
   "# HOJA DE DATOS DE CLIENTES · FOCUS OS. Escribe la información en la columna «Valor» (la amarilla). Cliente, Unidad de marca, Sección y Dato ya vienen llenos: no los cambies. Las filas sin valor se ignoran. NO escribas contraseñas, claves ni tokens de ningún tipo.",
-  "# Si hay varias sucursales o cuentas, duplica la fila y escribe el nombre de la sucursal (o a qué corresponde la cuenta) en «Sucursal o ubicación». En «Fuente» anota de dónde sale el dato y en «Enlace» una URL de respaldo si la tienes. Servicios contratados: solo el número al mes (ejemplo: 12). Redes sociales: el usuario sin @ o el nombre de la página, y el enlace en «Enlace».",
+  "# Si hay varias sucursales o cuentas, duplica la fila y escribe el nombre de la sucursal (o a qué corresponde la cuenta) en «Sucursal o ubicación». En «Fuente» anota de dónde sale el dato y en «Enlace» una URL de respaldo si la tienes. Redes sociales: el usuario sin @ o el nombre de la página, y el enlace en «Enlace».",
   "# Precios, tarifas, promociones y presupuestos se cargan como PENDIENTES para que el administrador los apruebe dentro de FOCUS OS; lo demás queda como «proporcionado por FOCUS». Al terminar: Archivo > Descargar > Valores separados por comas (.csv) y súbelo en FOCUS OS > Importar datos.",
 ];
 /** Fila de ejemplo: empieza con «#», así que al importar se ignora. */
@@ -33,11 +33,16 @@ const REPLACED = new Set(["CONTRATACION_FOCUS|paquetes contratados con focus", "
 type Row = Record<(typeof COLUMNS)[number], string>;
 const blank = (client: string): Row => ({ Cliente: client, "Unidad de marca": "", Sección: "", Dato: "", "Sucursal o ubicación": "", Valor: "", Fuente: "", Enlace: "", Notas: "" });
 
-export function buildTemplate(snaps: Snapshot[]): string[][] {
+/**
+ * `full=false` (por defecto) = hoja CORTA: solo las redes sociales de cada cliente.
+ * Lo demás (direcciones, teléfonos, horarios, servicios) lo busca el Agente 0 en internet cuando se le pide; los servicios contratados se capturan en FOCUS OS > Servicios.
+ * `full=true` = hoja completa con todos los datos pendientes.
+ */
+export function buildTemplate(snaps: Snapshot[], full = false): string[][] {
   const out: Row[] = [];
   for (const s of snaps) {
     const add = (r: Partial<Row>) => out.push({ ...blank(s.name), ...r });
-    for (const f of FICHA_FIELDS) add({ Sección: SPECIAL.ficha, Dato: f.label, Valor: s.ficha[f.key] ?? "" });
+    if (full) for (const f of FICHA_FIELDS) add({ Sección: SPECIAL.ficha, Dato: f.label, Valor: s.ficha[f.key] ?? "" });
     for (const p of SOCIAL_PLATFORMS.filter((x) => x !== "OTRO")) {
       const have = s.accounts.filter((a) => a.platform === p);
       if (!have.length) add({ Sección: SPECIAL.redes, Dato: PLATFORM_NAME[p]!, Notas: p === "INSTAGRAM" ? "Una fila por cuenta: duplica la fila si hay más de una." : "" });
@@ -46,14 +51,15 @@ export function buildTemplate(snaps: Snapshot[]): string[][] {
         ? { Sección: SPECIAL.redes, Dato: PLATFORM_NAME[p]!, Valor: a.handle, Enlace: a.url ?? "", "Sucursal o ubicación": a.label ?? "", Fuente: "Ya cargada en FOCUS OS" }
         : { Sección: SPECIAL.redes, Dato: PLATFORM_NAME[p]!, "Sucursal o ubicación": a.label ?? "", Notas: `Propuesta pendiente: @${a.handle}. Escríbela en «Valor» para confirmarla.` });
     }
-    for (const c of SERVICE_CATALOG.filter((x) => x.key !== "OTRO")) {
-      const have = s.services.find((x) => x.serviceKey === c.key && !x.label);
-      add({ Sección: SPECIAL.contratados, Dato: c.label, Valor: have?.monthlyQty != null ? String(have.monthlyQty) : "", Notas: c.key === "PUBLICACIONES" ? "Número al mes. Si no se contrata, déjalo vacío o pon 0." : "" });
+    if (full) {
+      for (const c of SERVICE_CATALOG.filter((x) => x.key !== "OTRO")) {
+        const have = s.services.find((x) => x.serviceKey === c.key && !x.label);
+        add({ Sección: SPECIAL.contratados, Dato: c.label, Valor: have?.monthlyQty != null ? String(have.monthlyQty) : "", Notas: c.key === "PUBLICACIONES" ? "Número al mes. Si no se contrata, déjalo vacío o pon 0." : "" });
+      }
+      add({ Sección: SPECIAL.contratados, Dato: "Otro servicio", Notas: "Si hay otro servicio, escribe su nombre en «Sucursal o ubicación» y el número al mes en «Valor»." });
     }
-    add({ Sección: SPECIAL.contratados, Dato: "Otro servicio", Notas: "Si hay otro servicio, escribe su nombre en «Sucursal o ubicación» y el número al mes en «Valor»." });
-
     const hasBranch = s.entries.some((e) => e.category === "SUCURSALES" || e.category === "DIRECCIONES");
-    for (const e of s.entries) {
+    if (full) for (const e of s.entries) {
       if (e.usable || REPLACED.has(`${e.category}|${norm(e.field)}`)) continue;
       const branchy = ["SUCURSALES", "DIRECCIONES", "CONTACTOS"].includes(e.category);
       // Un valor sin confirmar NO se pone en «Valor» (subir la hoja sin tocarlo lo confirmaría en silencio): va en Notas.
@@ -62,8 +68,8 @@ export function buildTemplate(snaps: Snapshot[]): string[][] {
         Notas: [current, branchy ? "Si hay varias sucursales, duplica la fila y escribe la sucursal en «Sucursal o ubicación»." : ""].filter(Boolean).join(" ") });
     }
     const known = new Set(s.entries.map((e) => `${e.category}|${norm(e.field)}`));
-    for (const [cat, field] of COMMON) if (!known.has(`${cat}|${norm(field)}`)) add({ Sección: CATEGORY_LABEL[cat as keyof typeof CATEGORY_LABEL], Dato: field });
-    if (!hasBranch) for (const f of BRANCH_ROWS) add({ Sección: CATEGORY_LABEL.SUCURSALES, Dato: f, Notas: "Duplica estas 3 filas por cada sucursal y escribe su nombre en «Sucursal o ubicación»." });
+    for (const [cat, field] of COMMON) if (full && !known.has(`${cat}|${norm(field)}`)) add({ Sección: CATEGORY_LABEL[cat as keyof typeof CATEGORY_LABEL], Dato: field });
+    if (full && !hasBranch) for (const f of BRANCH_ROWS) add({ Sección: CATEGORY_LABEL.SUCURSALES, Dato: f, Notas: "Duplica estas 3 filas por cada sucursal y escribe su nombre en «Sucursal o ubicación»." });
   }
   return out.map((r) => COLUMNS.map((c) => r[c]));
 }
