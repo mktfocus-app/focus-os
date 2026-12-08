@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { AlertTriangle, CalendarClock, FolderKanban, ListChecks, ShieldQuestion } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, CheckCircle2, FolderKanban, ListChecks, ShieldCheck, ShieldQuestion } from "lucide-react";
 import { requireActor } from "@/server/auth/guard";
 import { dashboardCards, taskStatusBreakdown } from "@/server/modules/dashboard/service";
 import { prisma } from "@/server/db/client";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Select, Input } from "@/components/ui/form";
 import { ClientStatusBadge } from "@/components/layout/status-badges";
 import { Badge } from "@/components/ui/badge";
+import { todayPanel } from "@/server/modules/dashboard/today";
 import { StatusChart } from "./status-chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -21,7 +22,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const actor = await requireActor();
   const { t, td } = await getT();
   const sp = await searchParams;
-  const [cards, breakdown, clients, departments, owners] = await Promise.all([
+  const [today, cards, breakdown, clients, departments, owners] = await Promise.all([
+    todayPanel(actor),
     dashboardCards(actor, {
       clientId: sp.cliente || undefined, status: sp.estado || undefined, departmentId: sp.depto || undefined, assigneeId: sp.responsable || undefined,
       from: sp.desde ? new Date(sp.desde) : undefined, to: sp.hasta ? new Date(sp.hasta) : undefined, serviceKey: sp.servicio || undefined,
@@ -44,6 +46,31 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   return (
     <div className="space-y-6">
       <PageHeader title={t("dash.title")} subtitle={t("dash.subtitle")} />
+      <Card>
+        <CardHeader><CardTitle>{t("today.title")}</CardTitle></CardHeader>
+        <CardBody className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+          <div className="space-y-2">
+            {today.approvals != null ? <TodayRow href="/aprobaciones" Icon={ShieldCheck} label={t("today.approvals")} n={today.approvals} go={t("today.go")} clear={t("today.clear")} /> : null}
+            <TodayRow href="/tareas" Icon={AlertTriangle} label={t("today.overdue")} n={totals.over} go={t("today.go")} clear={t("today.clear")} danger />
+            <TodayRow href="/notificaciones" Icon={Bell} label={t("today.unread")} n={today.unread} go={t("today.go")} clear={t("today.clear")} />
+          </div>
+          {today.posts ? (
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{t("today.posts")}</p>
+              {today.posts.length === 0 ? <p className="text-sm text-muted">{t("today.nothing")}</p> : (
+                <ul className="divide-y divide-border text-sm">
+                  {today.posts.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-1.5">
+                      <span className="min-w-0 truncate"><span className="font-medium">{p.client.tradeName}</span> · {p.title ?? p.contentItem?.title ?? p.platform}</span>
+                      <span className="shrink-0 text-xs text-muted">{p.platform} · {p.scheduledAt.toLocaleString("es-MX", { timeZone: "America/Monterrey", weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stat(t("dash.totalClients"), cards.length, FolderKanban)}
         {stat(t("dash.openTasks"), totals.open, ListChecks)}
@@ -126,6 +153,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   );
 }
 
+function TodayRow({ href, Icon, label, n, go, clear, danger }: { href: string; Icon: typeof Bell; label: string; n: number; go: string; clear: string; danger?: boolean }) {
+  return (
+    <Link href={href} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:border-accent/60 hover:bg-surface-2">
+      <Icon size={17} className={n && danger ? "text-danger" : n ? "text-warn" : "text-ok"} />
+      <span className="flex-1">{label}</span>
+      {n ? <><span className={`font-semibold tabular-nums ${danger ? "text-danger" : ""}`}>{n}</span><span className="text-xs text-accent">{go} →</span></> : <span className="inline-flex items-center gap-1 text-xs text-muted"><CheckCircle2 size={14} />{clear}</span>}
+    </Link>
+  );
+}
 async function NA() {
   const { t } = await getT();
   return <span className="text-xs text-muted/70" title={t("dash.notYet")}>—</span>;
