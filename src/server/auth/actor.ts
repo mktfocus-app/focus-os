@@ -10,6 +10,8 @@ export type Actor = {
   permissions: ReadonlySet<string>;
   tenant: TenantContext;
   ip?: string | null;
+  /** true = el equipo debe tener verificación en dos pasos y este usuario aún no la configura: solo puede entrar a Configuración. */
+  needs2faSetup?: boolean;
 };
 
 export class ForbiddenError extends Error {

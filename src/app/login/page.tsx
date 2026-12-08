@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
-import { getActor } from "@/server/auth/guard";
+import { getActorRaw } from "@/server/auth/guard";
 import { getT } from "@/lib/i18n/server";
 import { LoginForm } from "./login-form";
 import { LanguageToggle, ThemeToggle } from "@/components/layout/toggles";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const actor = await getActor();
+  const actor = await getActorRaw();
   if (actor?.permissions.has("app:access")) redirect("/dashboard");
   const { t } = await getT();
   const { error } = await searchParams;

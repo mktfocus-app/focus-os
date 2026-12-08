@@ -28,3 +28,12 @@ export const formObject = (fd: FormData) => {
   }
   return o;
 };
+
+export type DataState<T> = { ok: true; data: T; nonce: number } | { ok: false; error: string; nonce: number } | null;
+/** Igual que `safe`, pero devuelve datos (p. ej. los códigos de respaldo, que se muestran una sola vez). Sin estado compartido. */
+export async function safeData<T>(fn: () => Promise<T>): Promise<DataState<T>> {
+  let data: T | undefined;
+  let done = false;
+  const r = await safe(async () => { data = await fn(); done = true; });
+  return r?.ok && done ? { ok: true, data: data as T, nonce: Date.now() } : { ok: false, error: r?.error ?? "Ocurrió un error inesperado.", nonce: Date.now() };
+}

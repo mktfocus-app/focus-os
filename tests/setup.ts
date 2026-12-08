@@ -6,3 +6,6 @@ try {
     if (m && process.env[m[1]!] === undefined) process.env[m[1]!] = m[2]!;
   }
 } catch {}
+// Valores solo para pruebas (no son secretos reales): permiten correr la suite sin configurar el entorno completo.
+process.env.SESSION_SECRET ??= "secreto-de-sesion-solo-para-pruebas-0123456789";
+process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");

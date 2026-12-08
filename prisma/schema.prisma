@@ -201,6 +201,11 @@ model User {
   failedLogins   Int             @default(0)
   lockedUntil    DateTime?
   lastLoginAt    DateTime?
+  // Verificación en dos pasos (TOTP). El secreto se guarda cifrado (AES-256-GCM); los códigos de respaldo, solo su huella.
+  totpSecretEnc      String?
+  totpEnabledAt      DateTime?
+  totpLastStep       Int?
+  recoveryCodeHashes String[]  @default([])
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   clientAccess   UserClientAccess[]
@@ -512,6 +517,7 @@ model ActivityLog {
   @@index([clientId, createdAt])
   @@index([actorId, createdAt])
   @@index([action])
+  @@index([action, ip, createdAt])
   @@map("activity_logs")
 }
 

@@ -18,7 +18,7 @@ export const userInput = z.object({
 export async function listUsers(actor: Actor) {
   assertCan(actor, "users:read");
   return prisma.user.findMany({
-    select: { id: true, name: true, email: true, isActive: true, lastLoginAt: true, role: { select: { id: true, key: true, name: true, allClients: true } }, clientAccess: { select: { clientId: true } } },
+    select: { id: true, name: true, email: true, isActive: true, lastLoginAt: true, totpEnabledAt: true, role: { select: { id: true, key: true, name: true, allClients: true } }, clientAccess: { select: { clientId: true } } },
     orderBy: { name: "asc" },
   });
 }
