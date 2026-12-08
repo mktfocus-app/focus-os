@@ -167,6 +167,9 @@ export const es = {
   "nav.help": "Ayuda", "today.title": "Qué toca hoy", "today.approvals": "Aprobaciones pendientes", "today.overdue": "Tareas atrasadas", "today.unread": "Avisos sin leer",
   "today.posts": "Próximas publicaciones (7 días)", "today.nothing": "Nada programado en los próximos 7 días.", "today.clear": "Todo al día", "today.go": "Revisar",
   "help.title": "Ayuda", "help.subtitle": "Para qué sirve cada sección y cómo se usa, en pocas palabras.", "help.what": "Para qué sirve", "help.how": "Cómo se usa", "help.search": "Buscar en la ayuda…",
+  "clients.count": "cliente(s)", "clients.searchPh": "Buscar por nombre…", "clients.networks": "Redes", "clients.pendingData": "Por validar", "clients.servicesCol": "Servicios",
+  "clients.empty": "Aún no hay clientes. Crea el primero con «Nuevo cliente».", "clients.emptyFiltered": "Ningún cliente coincide con tu búsqueda.", "clients.clear": "Limpiar", "clients.none": "Sin definir", "clients.filter": "Filtrar",
+  "clients.shortcuts": "Ir directo a",
 } as const;
 
 export type DictKey = keyof typeof es;
@@ -339,6 +342,9 @@ export const en: Record<DictKey, string> = {
   "nav.help": "Help", "today.title": "What's on today", "today.approvals": "Pending approvals", "today.overdue": "Overdue tasks", "today.unread": "Unread alerts",
   "today.posts": "Upcoming posts (7 days)", "today.nothing": "Nothing scheduled in the next 7 days.", "today.clear": "All caught up", "today.go": "Review",
   "help.title": "Help", "help.subtitle": "What each section is for and how to use it, in a few words.", "help.what": "What it's for", "help.how": "How to use it", "help.search": "Search help…",
+  "clients.count": "client(s)", "clients.searchPh": "Search by name…", "clients.networks": "Networks", "clients.pendingData": "To validate", "clients.servicesCol": "Services",
+  "clients.empty": "No clients yet. Create the first one with “New client”.", "clients.emptyFiltered": "No client matches your search.", "clients.clear": "Clear", "clients.none": "Not set", "clients.filter": "Filter",
+  "clients.shortcuts": "Go straight to",
 };
 
 export const LOCALES = ["es", "en"] as const;

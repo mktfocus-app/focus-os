@@ -93,6 +93,19 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               ))}
             </CardBody>
           </Card>
+          <Card className="lg:col-span-2">
+            <CardHeader><CardTitle>{t("clients.shortcuts")}</CardTitle></CardHeader>
+            <CardBody className="flex flex-wrap gap-2 text-sm">
+              {([
+                ["social:read", `/integraciones?cliente=${client.id}`, t("nav.integrations")],
+                ["calendar:read", `/calendario?cliente=${client.id}`, t("nav.calendar")],
+                ["library:read", `/biblioteca?cliente=${client.id}`, t("nav.library")],
+                ["reports:read", `/reportes?cliente=${client.id}`, t("nav.reports")],
+              ] as const).filter(([perm]) => actor.permissions.has(perm)).map(([, href, label]) => (
+                <Link key={href} href={href} className="rounded-lg border border-border px-3 py-1.5 text-muted transition-colors hover:border-accent/60 hover:text-foreground">{label} →</Link>
+              ))}
+            </CardBody>
+          </Card>
         </div>
       ) : null}
 
