@@ -60,7 +60,7 @@ Pendiente (Fase 5): 2FA, rate-limit por IP, cifrado de credenciales de integraci
 ## 8. Estado por fase
 - **Fase 1 — hecha:** proyecto, UI, auth, dashboard, clientes (+ marcas, KB, validación de datos), usuarios/roles, proyectos, tareas (Kanban/lista/calendario/agrupaciones, dependencias, historial), BD con migraciones y RLS, 8 clientes, ES/EN.
 - **Fase 2 (completa):** agentes, orquestador, Centro de Comando, Departamentos y memoria entre ejecuciones (ver «Fase 2 — IA» y «Fase 2B»).
-- **Fase 3 (parcial):** *hechas* Aprobaciones y Calendario Editorial (ver «Fase 3A» abajo). *Hecho también:* Automatizaciones y Notificaciones (ver «Fase 3C»). *Pendientes:* portal de clientes, integraciones, Meta Ads, biblioteca con carga de archivos.
+- **Fase 3 (parcial):** *hechas* Aprobaciones y Calendario Editorial (ver «Fase 3A» abajo). *Hecho también:* Automatizaciones y Notificaciones (ver «Fase 3C»). *Hecho también:* Biblioteca Digital (ver «Fase 3D»). *Descartado (decisión de FOCUS, 08/12/2026):* portal de clientes: FOCUS OS es de uso interno del equipo y los clientes no tienen acceso; si se decide lo contrario, se retoma. *Pendientes:* integraciones, Meta Ads, biblioteca con carga de archivos.
 - **Fase 4:** finanzas, CRM, control de servicios contratados, reportes, rentabilidad, módulos de booking (FOCUS Entertainment) y Super Star Elite.
 - **Fase 5:** seguridad avanzada, optimización, pruebas E2E en CI, documentación.
 Las secciones del menú de fases futuras abren una página "Módulo programado" sin datos ficticios.
@@ -121,3 +121,12 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - **Notificaciones** (`/notificaciones`, campana en el encabezado con contador): personales, cada usuario solo ve y marca las suyas.
 - Permisos `automations:read|write` (solo ADMIN). Migración `automations_engine`.
 - Aprendizaje de las pruebas: las tablas de automatizaciones tienen RLS; el conteo del tope por hora devolvía siempre 0 sin contexto de sistema y la regla nunca se frenaba (corregido).
+
+## Fase 3D — Biblioteca Digital
+
+- `/biblioteca` + `server/modules/library`: archivos y enlaces por cliente (y unidad de marca). Tipos: LOGO, IMAGEN, DOCUMENTO, VIDEO (solo como enlace), OTRO. Los archivos se guardan **en la base de datos** (`creative_asset_blobs`, tabla aparte con RLS por cliente; listar nunca carga bytes). Mismo nombre = nueva versión.
+- **Límites:** 10 MB por archivo y 100 MB por cliente (`LIBRARY_MAX_CLIENT_MB`). Los videos pesados se registran como enlace http(s) (`javascript:` y `file:` se rechazan). Al migrar a un servidor propio, el espacio es el del disco de PostgreSQL; si crece mucho, se puede mover a almacenamiento externo sin cambiar la pantalla.
+- **Seguridad de archivos:** se valida el **contenido** (bytes iniciales) contra la extensión; solo PNG, JPG, WEBP, GIF, PDF, DOCX, XLSX, PPTX, TXT y CSV. SVG, HTML, scripts y ejecutables se rechazan. La subida es una ruta `POST /api/biblioteca` (no Server Action, por el límite de tamaño) con comprobación de sesión y de origen. La descarga `GET /api/biblioteca/[id]` exige sesión, respeta el acceso por cliente (RLS), vuelve a verificar el contenido, muestra en línea solo imágenes verificadas (el resto se descarga) y envía `nosniff` + `CSP: default-src 'none'; sandbox`.
+- **Permisos:** `library:read|write` (todo el equipo), `library:delete` (ADMIN).
+- **Agentes:** Creativo, Producción y Community tienen `list_library`: ven nombres, tipos, descripciones y enlaces, **nunca el contenido** de los archivos.
+- Migración `digital_library`.

@@ -46,7 +46,7 @@ Si no hay cliente seleccionado, pide que elijan uno.`,
       { key: "planeador_videos", name: "Planeador de videos", description: "Briefs audiovisuales, escenas, tomas, locaciones e instrucciones de grabación." },
       { key: "parrilla", name: "Parrilla de contenidos", description: "Calendarios mensuales que se proponen directo en el Calendario Editorial, ideas, formatos y detección de repeticiones." },
     ],
-    tools: ["list_content", "save_content", "list_projects", "create_task", "list_calendar", "propose_calendar_entry"],
+    tools: ["list_content", "save_content", "list_projects", "create_task", "list_calendar", "propose_calendar_entry", "list_library"],
     webSearch: { maxUses: 5 },
     role: `Eres el director creativo. Antes de crear, consulta con list_content lo ya producido para no repetir ideas. Entrega cada guion, brief o parrilla guardándolo con save_content. Adapta el lenguaje al tono de la marca.
 Tienes búsqueda web (web_search) SOLO COMO INSPIRACIÓN: tendencias, formatos, estructuras narrativas, referencias creativas, fechas y eventos de actualidad. Reglas:
@@ -65,8 +65,8 @@ Calendario: al entregar una parrilla, consulta list_calendar del mes para no dup
       { key: "disenador", name: "Diseñador gráfico", description: "Briefs de diseño, formatos y consulta de identidad de marca." },
       { key: "motion", name: "Motion graphics", description: "Briefs de animación, recursos y revisiones." },
     ],
-    tools: ["list_content", "save_content", "list_tasks", "create_task"],
-    role: "Eres el coordinador de producción. Administras procesos, materiales y entregas (la edición profesional se hace en herramientas externas). Genera briefs claros con save_content y abre tareas de seguimiento con create_task.",
+    tools: ["list_content", "save_content", "list_tasks", "create_task", "list_library"],
+    role: "Eres el coordinador de producción. Antes de un brief de diseño o edición, consulta con list_library qué logos, imágenes y documentos de marca existen (solo ves nombres y descripciones, no el contenido). Administras procesos, materiales y entregas (la edición profesional se hace en herramientas externas). Genera briefs claros con save_content y abre tareas de seguimiento con create_task.",
   },
   community: {
     key: "community", name: "Agente Community Manager", department: "COMMUNITY",
@@ -78,7 +78,7 @@ Calendario: al entregar una parrilla, consulta list_calendar del mes para no dup
       { key: "innovacion", name: "Dirección e innovación", description: "Estrategia, formatos y oportunidades." },
       { key: "meta_ads", name: "Especialista Meta Ads", description: "Propuestas de campañas. Sin integración con Meta no consulta cuentas reales." },
     ],
-    tools: ["list_content", "save_content", "list_tasks", "create_task", "list_calendar", "propose_calendar_entry"],
+    tools: ["list_content", "save_content", "list_tasks", "create_task", "list_calendar", "propose_calendar_entry", "list_library"],
     webSearch: { maxUses: 5 },
     role: `Eres el community manager. Generas copys, variantes y propuestas. No puedes publicar, activar campañas ni cambiar presupuestos: no tienes herramientas para ello y requieren autorización humana. No hay integración con Meta ni redes todavía: si piden métricas o cuentas publicitarias, di que la integración está pendiente de configuración y NO inventes cifras.
 Tienes búsqueda web (web_search) SOLO COMO INSPIRACIÓN: tendencias, hashtags, formatos por plataforma, fechas y eventos de actualidad, ideas de copys. Reglas:

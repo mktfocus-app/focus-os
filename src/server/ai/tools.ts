@@ -8,6 +8,7 @@ import { CONTENT_KINDS, createContentItem, listContent } from "../modules/conten
 import { createKbEntry, pendingValidation } from "../modules/kb/service";
 import { PLATFORMS, createCalendarEntry, listCalendar } from "../modules/calendar/service";
 import { SOCIAL_PLATFORMS, createSocialAccount, listSocialAccounts } from "../modules/social/service";
+import { listAssets } from "../modules/library/service";
 import { dashboardCards } from "../modules/dashboard/service";
 import { CATEGORIES } from "../modules/kb/schemas";
 import type { LlmTool } from "./llm";
@@ -191,6 +192,14 @@ export const TOOLS: Record<string, ToolDef> = {
         notes: `Propuesto por ${AGENTS[ctx.agentKey].name}${i.notes ? `. ${i.notes}` : ""}`.slice(0, 2000),
       }, { forcePlanned: true });
       return { id: e.id, estado: e.status, nota: "Quedó PLANEADA. Un humano debe aprobar el contenido y programarla." };
+    },
+  },
+  list_library: {
+    needsClient: true,
+    spec: { name: "list_library", description: "Lista los archivos y enlaces de la biblioteca digital del cliente actual (logos, imágenes, documentos, videos): nombre, tipo, descripción, versión y enlace. Solo metadatos: no puedes abrir ni leer el contenido de los archivos. Úsala para saber qué material de marca existe antes de escribir un brief o un guion.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+    async run(ctx) {
+      const rows = await listAssets(ctx.actor, { clientId: need(ctx) });
+      return rows.slice(0, 80).map((a) => ({ id: a.id, nombre: a.name, tipo: a.kind, descripcion: a.description, marca: a.brand?.name ?? null, version: a.version, enlace: a.storagePath === "link" ? a.url : null }));
     },
   },
   list_social_accounts: {
