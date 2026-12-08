@@ -4,9 +4,11 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { resolveSession, SESSION_COOKIE, hashToken } from "./session";
 import type { Actor } from "./actor";
+import { clientIp } from "./ip";
+import { isTwoFactorRequired, needsTwoFactorSetup } from "./two-factor";
 
-/** Resuelve el actor de la petición actual (memoizado por petición). */
-export const getActor = cache(async (): Promise<Actor | null> => {
+/** Actor de la petición actual, aunque deba configurar la verificación en dos pasos (memoizado por petición). */
+export const getActorRaw = cache(async (): Promise<Actor | null> => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const session = await resolveSession(token);
@@ -20,14 +22,23 @@ export const getActor = cache(async (): Promise<Actor | null> => {
     roleKey: user.role.key,
     permissions: new Set(user.role.permissions.map((rp) => rp.permission.key)),
     tenant: { unrestricted: user.role.allClients, clientIds: user.clientAccess.map((a) => a.clientId) },
-    ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+    ip: clientIp((n) => h.get(n)),
+    needs2faSetup: needsTwoFactorSetup(!!user.totpEnabledAt, await isTwoFactorRequired()),
   };
 });
 
-export async function requireActor(): Promise<Actor> {
-  const actor = await getActor();
+/** Para rutas de API: un usuario que aún debe configurar su verificación en dos pasos no tiene acceso (responden 401). */
+export const getActor = cache(async (): Promise<Actor | null> => {
+  const a = await getActorRaw();
+  return a && !a.needs2faSetup ? a : null;
+});
+
+/** Para páginas. Con `allowSetup` deja pasar a quien debe configurar la verificación (solo Configuración); a los demás los lleva ahí. */
+export async function requireActor(opts: { allowSetup?: boolean } = {}): Promise<Actor> {
+  const actor = await getActorRaw();
   if (!actor) redirect("/login");
   if (!actor.permissions.has("app:access")) redirect("/login?error=portal");
+  if (actor.needs2faSetup && !opts.allowSetup) redirect("/configuracion?seguridad=requerida");
   return actor;
 }
 

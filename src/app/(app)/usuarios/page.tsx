@@ -10,6 +10,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ModalButton } from "@/components/ui/modal";
 import { EditUserForm, NewUserForm } from "./user-forms";
+import { ResetTwoFactorButton } from "./reset-2fa";
 
 export const metadata: Metadata = { title: "Usuarios y Permisos" };
 
@@ -34,8 +35,8 @@ export default async function UsersPage() {
                 <td className="px-3">{u.role.name}</td>
                 <td className="px-3 text-muted">{u.role.allClients ? t("users.allClients") : u.clientAccess.length}</td>
                 <td className="px-3 text-muted">{formatDate(u.lastLoginAt)}</td>
-                <td className="px-3"><Badge tone={u.isActive ? "ok" : "neutral"}>{u.isActive ? t("users.active") : t("users.deactivate")}</Badge></td>
-                <td className="px-3 text-right">{canWrite ? <ModalButton size="sm" variant="ghost" label={t("common.edit")} title={u.name}><EditUserForm user={{ id: u.id, roleId: u.role.id, isActive: u.isActive, clientIds: u.clientAccess.map((a) => a.clientId) }} roles={roleOpts} clients={clientOpts} /></ModalButton> : null}</td>
+                <td className="px-3 space-x-1"><Badge tone={u.isActive ? "ok" : "neutral"}>{u.isActive ? t("users.active") : t("users.deactivate")}</Badge><Badge tone={u.totpEnabledAt ? "ok" : "warn"}>{u.totpEnabledAt ? "2FA" : t("sec.no2fa")}</Badge></td>
+                <td className="px-3 text-right space-x-1">{canWrite && u.totpEnabledAt && u.id !== actor.userId ? <ResetTwoFactorButton id={u.id} /> : null}{canWrite ? <ModalButton size="sm" variant="ghost" label={t("common.edit")} title={u.name}><EditUserForm user={{ id: u.id, roleId: u.role.id, isActive: u.isActive, clientIds: u.clientAccess.map((a) => a.clientId) }} roles={roleOpts} clients={clientOpts} /></ModalButton> : null}</td>
               </tr>
             ))}
           </tbody>

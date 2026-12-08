@@ -10,7 +10,7 @@ import Link from "next/link";
 import { Bell, LogOut } from "lucide-react";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const actor = await requireActor();
+  const actor = await requireActor({ allowSetup: true }); // cada página vuelve a exigir el acceso completo
   const { t } = await getT();
   const [approvals, unread] = await Promise.all([actor.permissions.has("approvals:read") ? pendingApprovalsCount(actor) : Promise.resolve(0), unreadCount(actor)]);
   return (
@@ -35,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </form>
           </div>
         </header>
+        {actor.needs2faSetup ? <p role="alert" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-center text-sm text-warn lg:px-8">{t("sec.mustSetup")} <Link href="/configuracion" className="font-medium underline">{t("sec.goSetup")}</Link></p> : null}
         <main className="mx-auto w-full max-w-[1500px] flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
     </div>

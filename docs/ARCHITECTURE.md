@@ -55,7 +55,7 @@ Oscuro por defecto con tema claro (next-themes). Tokens OKLCH en `globals.css` (
 
 ## 7. Seguridad implementada (Fase 1)
 Contraseñas scrypt (N=2¹⁵) · sesiones opacas con hash SHA-256, expiración absoluta 7 d / inactividad 8 h, revocables · bloqueo 15 min tras 5 intentos · respuesta idéntica para usuario inexistente (anti-enumeración) · cookie HttpOnly/SameSite=Lax/Secure en producción · cabeceras de seguridad · permisos por rol revisados en cada servicio · RLS · validación Zod en servidor · auditoría de actividad · control de concurrencia en cambios de estado de tareas · cambio de rol/estado invalida sesiones.
-Pendiente (Fase 5): 2FA, rate-limit por IP, cifrado de credenciales de integraciones (AES-256-GCM; la clave ya está en `.env.example`), política de backups automatizados, CSP estricta.
+Hecho después: 2FA, límite por IP, cifrado AES-256-GCM de secretos y CSP base (ver «Fase 5A»). Pendiente: cifrado de credenciales de integraciones (el mecanismo ya existe en `secret-box.ts`), respaldos automatizados (ver servidor propio), CSP con nonce por petición.
 
 ## 8. Estado por fase
 - **Fase 1 — hecha:** proyecto, UI, auth, dashboard, clientes (+ marcas, KB, validación de datos), usuarios/roles, proyectos, tareas (Kanban/lista/calendario/agrupaciones, dependencias, historial), BD con migraciones y RLS, 8 clientes, ES/EN.
@@ -130,3 +130,15 @@ Las secciones del menú de fases futuras abren una página "Módulo programado" 
 - **Permisos:** `library:read|write` (todo el equipo), `library:delete` (ADMIN).
 - **Agentes:** Creativo, Producción y Community tienen `list_library`: ven nombres, tipos, descripciones y enlaces, **nunca el contenido** de los archivos.
 - Migración `digital_library`.
+
+## Fase 5A — Seguridad del equipo
+
+- **Verificación en dos pasos (TOTP, RFC 6238)** — `server/auth/totp.ts`, `two-factor.ts`. Compatible con Google/Microsoft Authenticator, Authy y 1Password; verificada con los vectores oficiales del RFC. El secreto se guarda **cifrado** (AES-256-GCM, `secret-box.ts`, clave `ENCRYPTION_KEY`); los 10 códigos de respaldo, solo como huella SHA-256 (se muestran una vez; cada uno sirve una vez, consumo atómico en SQL). Un código del autenticador no se puede reutilizar (`totpLastStep`, actualización atómica). Tolerancia de ±1 paso de reloj.
+- **Flujo de acceso:** contraseña correcta + 2FA activa → no se abre sesión; se entrega un **pase firmado de 5 minutos** (HMAC con `SESSION_SECRET`, cookie `focus_2fa`) que solo permite intentar el código en `/login/verificar`. La contraseña correcta **no reinicia** el contador de fallos mientras falte el código; 5 fallos bloquean la cuenta 15 min.
+- **Desactivar** exige contraseña + código; **regenerar códigos** exige contraseña; un administrador (`users:write`) puede **restablecer** la verificación de alguien que perdió su teléfono (cierra sus sesiones). Usar un código de respaldo genera una notificación.
+- **Política «exigir al equipo»** (`security.require_2fa`): quien no la tenga solo accede a Configuración (las páginas redirigen y las rutas de API responden 401). Solo se puede activar si quien lo hace ya tiene 2FA.
+- **Límite por conexión** (`rate-limit.ts`): más de 20 intentos fallidos (contraseña o código; incluye correos inexistentes) desde una IP en 15 min bloquean nuevos intentos (`LOGIN_IP_MAX_FAILURES`). La IP sale de `X-Forwarded-For` tomando **la entrada que agregó nuestro proxy** y no la que escribe el cliente (`TRUSTED_PROXY_HOPS`, por defecto 1); con Cloudflare Tunnel, `TRUST_CLOUDFLARE=1` usa `CF-Connecting-IP`. Si no hay IP conocida no se limita por IP. **Al migrar a otro proxy hay que revisar estas variables**: si todos los usuarios aparecieran con la misma IP, 20 fallos de una persona bloquearían a todos 15 min.
+- **Cabeceras:** `Content-Security-Policy` (solo recursos del mismo sitio, sin incrustación en otras páginas, formularios solo hacia el mismo sitio); `script-src` conserva `'unsafe-inline'` porque Next.js lo necesita para arrancar (siguiente paso: nonce por petición).
+- **Sesiones:** botón «Cerrar sesión en todos lados».
+- Migración `two_factor_security` (columnas en `users`, índice en `activity_logs`). Dependencia nueva: `qrcode` (código QR generado en el servidor).
+- Aprendizaje de la prueba en navegador: al confirmar la activación, revalidar la página hacía desaparecer los códigos de respaldo antes de verlos; ahora la pantalla se actualiza solo al pulsar «Ya los guardé».
