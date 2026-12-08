@@ -20,7 +20,7 @@ export const NAV: NavItem[] = [
   { key: "reports", label: "nav.reports", href: "/m/reports", icon: FileBarChart, phase: 4 },
   { key: "finance", label: "nav.finance", href: "/m/finance", icon: Wallet, phase: 4 },
   { key: "crm", label: "nav.crm", href: "/m/crm", icon: Handshake, phase: 4 },
-  { key: "library", label: "nav.library", href: "/m/library", icon: BookOpen, phase: 3 },
+  { key: "library", label: "nav.library", href: "/biblioteca", icon: BookOpen, permission: "library:read" },
   { key: "integrations", label: "nav.integrations", href: "/integraciones", icon: Plug, permission: "social:read" },
   { key: "automations", label: "nav.automations", href: "/automatizaciones", icon: Workflow, permission: "automations:read" },
   { key: "users", label: "nav.users", href: "/usuarios", icon: Users, permission: "users:read" },

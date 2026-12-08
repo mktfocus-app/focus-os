@@ -275,6 +275,7 @@ model Client {
   contentItems    ContentItem[]
   approvals       Approval[]
   socialAccounts  SocialAccount[]
+  creativeAssets  CreativeAsset[]
   adAccounts      AdAccount[]
   campaigns       Campaign[]
   reports         Report[]
@@ -307,6 +308,7 @@ model Brand {
   projects  Project[]
   tasks     Task[]
   socialAccounts SocialAccount[]
+  creativeAssets CreativeAsset[]
 
   @@unique([clientId, slug])
   @@map("brands")
@@ -608,16 +610,38 @@ model ProductionBrief {
 model CreativeAsset {
   id            String      @id @default(uuid()) @db.Uuid
   clientId      String      @db.Uuid
+  client        Client      @relation(fields: [clientId], references: [id], onDelete: Cascade)
   contentItemId String?     @db.Uuid
   contentItem   ContentItem? @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  brandId       String?     @db.Uuid
+  brand         Brand?      @relation(fields: [brandId], references: [id], onDelete: SetNull)
   name          String
-  storagePath   String
+  storagePath   String      // "db" = archivo guardado en la base de datos; "link" = enlace externo
   mimeType      String?
   version       Int         @default(1)
   createdAt     DateTime    @default(now())
+  // Fase 3D: Biblioteca Digital
+  kind          String      @default("OTRO") // LOGO | IMAGEN | DOCUMENTO | VIDEO | OTRO
+  description   String?
+  sizeBytes     Int         @default(0)
+  sha256        String?
+  url           String?     // solo para enlaces (videos pesados, Drive, YouTube…)
+  uploadedById  String?     @db.Uuid
+  blob          CreativeAssetBlob?
+
+  @@index([clientId, kind])
+  @@map("creative_assets")
+}
+
+// Los bytes viven aparte para que listar la biblioteca nunca cargue archivos en memoria.
+model CreativeAssetBlob {
+  assetId  String        @id @db.Uuid
+  clientId String        @db.Uuid // desnormalizado para RLS
+  data     Bytes
+  asset    CreativeAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
 
   @@index([clientId])
-  @@map("creative_assets")
+  @@map("creative_asset_blobs")
 }
 
 model ContentCalendar {
