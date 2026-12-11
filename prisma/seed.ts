@@ -92,7 +92,7 @@ async function main() {
       await tx.socialAccount.create({
         data: {
           clientId: client.id, platform: a.platform, handle, label: a.label, notes: a.notes ?? null, source: SOCIAL_SOURCE, status: "CONFIRMADA", approvedAt: new Date(),
-          url: a.platform === "INSTAGRAM" ? `https://www.instagram.com/${handle}/` : null,
+          url: a.platform === "INSTAGRAM" ? `https://www.instagram.com/${handle}/` : a.platform === "TIKTOK" ? `https://www.tiktok.com/@${handle}` : null,
         },
       });
       console.log(`+ Cuenta ${a.platform} @${handle} → ${client.tradeName}`);
